@@ -1,0 +1,15 @@
+.venv/
+venv/
+.git/
+.github/
+__pycache__/
+*.pyc
+*.pyo
+.ruff_cache/
+.pytest_cache/
+.idea/
+.vscode/
+.env
+*.log
+README.md
+requirements-dev.txt
