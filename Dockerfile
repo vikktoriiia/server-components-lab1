@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 RUN useradd --create-home appuser
 
-COPY views.py .
+COPY views.py models.py storage.py .
 
 USER appuser
 
