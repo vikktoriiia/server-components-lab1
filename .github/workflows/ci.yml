@@ -2,16 +2,22 @@ name: Continuous Integration
 
 on:
   push:
-    branches: ["main", "master", "lab2", "lab3"]
+    branches: ["main", "master", "lab2", "lab3", "lab4"]
   pull_request:
-    branches: ["main", "master", "lab2", "lab3"]
+    branches: ["main", "master", "lab2", "lab3", "lab4"]
 
 permissions:
   contents: read
 
 jobs:
-  lint-and-build:
+  lint-build-and-test:
     runs-on: ubuntu-latest
+
+    env:
+      POSTGRES_DB: expense_tracker
+      POSTGRES_USER: expense_user
+      POSTGRES_PASSWORD: expense_password
+      TEST_DATABASE_URL: postgresql+psycopg://expense_user:expense_password@127.0.0.1:5433/expense_tracker_test
 
     steps:
       - name: Checkout repository
@@ -22,10 +28,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Generate temporary JWT secret
+        run: |
+          secret="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::$secret"
+          echo "JWT_SECRET_KEY=$secret" >> "$GITHUB_ENV"
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
+
+      - name: Check Python dependencies
+        run: python -m pip check
 
       - name: Run Ruff linter
         run: ruff check .
@@ -54,8 +69,123 @@ jobs:
       - name: Check database schema
         run: docker compose exec -T app python -m flask --app app db check
 
-      - name: Check currencies API
-        run: curl --fail --show-error http://127.0.0.1:8000/currency
+      - name: Create isolated PostgreSQL test database
+        run: |
+          docker compose exec -T db psql \
+            -v ON_ERROR_STOP=1 \
+            -U expense_user \
+            -d postgres \
+            -c "CREATE DATABASE expense_tracker_test OWNER expense_user;"
+
+      - name: Run automated tests with coverage
+        run: |
+          python -m pytest tests -v \
+            --cov=app \
+            --cov=auth \
+            --cov=models \
+            --cov=schemas \
+            --cov=views \
+            --cov-report=term-missing \
+            --cov-report=xml \
+            --cov-fail-under=80
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.xml
+
+      - name: Check authentication and protected API
+        run: |
+          python - <<'PY'
+          import json
+          import secrets
+          import urllib.error
+          import urllib.request
+
+          base_url = "http://127.0.0.1:8000"
+
+          def request(path, method="GET", payload=None, token=None):
+              headers = {}
+
+              if payload is not None:
+                  headers["Content-Type"] = "application/json"
+
+              if token is not None:
+                  headers["Authorization"] = f"Bearer {token}"
+
+              data = (
+                  json.dumps(payload).encode()
+                  if payload is not None
+                  else None
+              )
+
+              req = urllib.request.Request(
+                  base_url + path,
+                  data=data,
+                  headers=headers,
+                  method=method,
+              )
+
+              try:
+                  with urllib.request.urlopen(req, timeout=10) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as exc:
+                  return exc.code, json.load(exc)
+
+          status, _ = request("/currency")
+          assert status == 401
+
+          password = secrets.token_hex(16)
+
+          status, user = request(
+              "/register",
+              method="POST",
+              payload={
+                  "name": "CI Test User",
+                  "username": "ci_test_user",
+                  "password": password,
+              },
+          )
+
+          assert status == 201
+          assert user["role"] == "user"
+          assert "password_hash" not in user
+
+          status, login = request(
+              "/login",
+              method="POST",
+              payload={
+                  "username": "ci_test_user",
+                  "password": password,
+              },
+          )
+
+          assert status == 200
+          token = login["access_token"]
+          assert token
+
+          status, currencies = request(
+              "/currency",
+              token=token,
+          )
+
+          assert status == 200
+          assert any(item["code"] == "UAH" for item in currencies)
+
+          status, _ = request("/users", token=token)
+          assert status == 403
+
+          status, profile = request(
+              f"/user/{user['id']}",
+              token=token,
+          )
+
+          assert status == 200
+          assert profile["id"] == user["id"]
+
+          print("JWT and RBAC HTTP smoke tests passed.")
+          PY
 
       - name: Show Docker Compose logs
         if: always()
@@ -64,4 +194,3 @@ jobs:
       - name: Stop containers
         if: always()
         run: docker compose down -v
-        
