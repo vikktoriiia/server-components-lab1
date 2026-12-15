@@ -13,3 +13,4 @@ Pygments==2.21.0
 python-dateutil==4.0.0
 colorama==0.4.6; sys_platform == "win32"
 setuptools==84.2.1
+grpcio-tools==1.86.1
