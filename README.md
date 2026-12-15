@@ -1,5 +1,9 @@
 # Технології розроблення серверних компонентів
 
+> Актуальна реалізація гілки `lab3` описана в розділі
+> «Лабораторна робота №3» наприкінці цього документа.
+> Матеріали лабораторної роботи №2 збережено для історії розвитку проєкту.
+
 ## Загальна інформація
 
 Національний технічний університет України  
@@ -459,3 +463,831 @@ All checks passed!
 Застосунок успішно зібрано та запущено в Docker-контейнері. Перевірено Healthcheck API, створення сутностей, фільтрацію записів та повернення обов'язкової помилки HTTP 400 Bad Request.
 
 Перевірку програмного коду за допомогою Ruff пройдено успішно.
+
+---
+
+# Лабораторна робота №3
+
+## Інтеграція PostgreSQL, ORM, міграцій, валідації та бізнес-логіки
+
+Виконала: студентка групи ІО-41 Усенко Вікторія.
+
+Гілка розробки: `lab3`.
+
+## Мета лабораторної роботи №3
+
+Інтегрувати реляційну базу даних PostgreSQL у серверний
+застосунок Expense Tracker API, замінити In-Memory
+сховище на ORM, реалізувати версіоновані міграції,
+валідацію вхідних даних і проміжних DTO, забезпечити
+персистентність даних та реалізувати індивідуальну
+бізнес-логіку.
+
+## Індивідуальне завдання
+
+Номер за списком: 21.
+
+Розрахунок варіанта:
+
+```text
+Variant = (21 % 3) + 1
+Variant = 0 + 1
+Variant = 1
+```
+
+Обраний варіант №1 — Currency.
+
+Відповідно до індивідуального завдання реалізовано:
+
+- сутність Currency з полями id, code та rate;
+- поле default_currency_id у моделі User;
+- зв'язок запису витрат із валютою;
+- можливість зазначення коду валюти під час створення витрати;
+- автоматичне використання валюти користувача за замовчуванням,
+  якщо код валюти не передано.
+
+Додатково реалізовано створення та отримання валют,
+а також зміну валюти користувача за замовчуванням.
+
+## Використані технології
+
+- Python 3.12
+- Flask
+- PostgreSQL 16
+- SQLAlchemy
+- Flask-SQLAlchemy
+- psycopg
+- Alembic
+- Flask-Migrate
+- Marshmallow
+- Docker та Docker Compose
+- Bruno OpenCollection YAML
+- Ruff
+- Git та GitHub
+- GitHub Actions
+
+## Архітектура застосунку
+
+```text
+Client / Bruno
+      |
+      v
+Flask REST API
+      |
+      v
+Marshmallow validation
+      |
+      v
+Business logic and DTO validation
+      |
+      v
+SQLAlchemy ORM
+      |
+      v
+PostgreSQL 16
+      |
+      v
+Persistent Docker Volume
+```
+
+Для створення Flask-застосунку використовується
+патерн Application Factory.
+
+REST API реалізовано за допомогою Flask Blueprint.
+
+## Актуальна структура проєкту
+
+```text
+server-components-lab1/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── bruno_collection/
+│   ├── environments/
+│   │   └── Local.yml
+│   ├── opencollection.yml
+│   └── HTTP requests (*.yml)
+├── migrations/
+│   ├── versions/
+│   │   ├── f604e231a820_initial_database_schema_with_currencies.py
+│   │   └── 45c296b6f7c5_seed_default_uah_currency.py
+│   ├── alembic.ini
+│   ├── env.py
+│   ├── README
+│   └── script.py.mako
+├── app.py
+├── config.py
+├── extensions.py
+├── models.py
+├── schemas.py
+├── views.py
+├── entrypoint.sh
+├── Dockerfile
+├── docker-compose.yaml
+├── requirements.txt
+├── requirements-dev.txt
+├── pyproject.toml
+├── .env.example
+├── .dockerignore
+├── .gitignore
+└── README.md
+```
+
+Призначення основних файлів:
+
+| Файл | Призначення |
+|---|---|
+| app.py | Створення та конфігурація Flask-застосунку |
+| config.py | Налаштування підключення до PostgreSQL |
+| extensions.py | Ініціалізація SQLAlchemy та Flask-Migrate |
+| models.py | ORM-моделі предметної області |
+| schemas.py | Валідація JSON, DTO та серіалізація |
+| views.py | REST API та бізнес-логіка |
+| entrypoint.sh | Автоматичне застосування міграцій і запуск Flask |
+| migrations/ | Версіоновані міграції Alembic |
+| docker-compose.yaml | Конфігурація сервісів app і db |
+| bruno_collection/ | Колекція з 26 HTTP-запитів |
+
+Попереднє In-Memory сховище storage.py видалено.
+
+## PostgreSQL та ORM
+
+У лабораторній роботі №3 використовується PostgreSQL 16.
+Взаємодія з базою даних здійснюється через SQLAlchemy ORM.
+
+Реалізовано чотири основні таблиці предметної області.
+
+### Currency
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| id | Integer | Primary Key |
+| code | String(3) | NOT NULL, UNIQUE |
+| rate | Numeric(18,8) | NOT NULL, CHECK rate > 0 |
+
+Код валюти складається з трьох латинських літер.
+Курс валюти повинен бути додатним скінченним числом.
+
+### User
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| id | Integer | Primary Key |
+| name | String(100) | NOT NULL |
+| default_currency_id | Integer | Foreign Key, NOT NULL |
+
+Поле default_currency_id посилається на currencies.id.
+
+### Category
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| id | Integer | Primary Key |
+| name | String(100) | NOT NULL |
+
+### Record
+
+| Поле | Тип | Обмеження |
+|---|---|---|
+| id | Integer | Primary Key |
+| user_id | Integer | Foreign Key, NOT NULL |
+| category_id | Integer | Foreign Key, NOT NULL |
+| currency_id | Integer | Foreign Key, NOT NULL |
+| created_at | DateTime | NOT NULL, timezone-aware |
+| amount | Numeric(18,2) | NOT NULL, CHECK amount > 0 |
+
+Ідентифікатори генеруються автоматично.
+Час створення витрати зберігається у форматі UTC.
+
+Для грошових сум використовується Decimal та PostgreSQL
+Numeric, що забезпечує точне представлення числових значень.
+
+## Зв'язки між таблицями
+
+```text
+Currency 1 ───── N User
+Currency 1 ───── N Record
+User     1 ───── N Record
+Category 1 ───── N Record
+```
+
+| Foreign Key | Таблиця призначення | ON DELETE |
+|---|---|---|
+| users.default_currency_id | currencies.id | RESTRICT |
+| records.user_id | users.id | CASCADE |
+| records.category_id | categories.id | CASCADE |
+| records.currency_id | currencies.id | RESTRICT |
+
+Під час видалення користувача або категорії пов'язані
+записи витрат автоматично видаляються на рівні PostgreSQL.
+
+Обмеження RESTRICT захищає валюти, на які існують посилання,
+від видалення.
+
+## Конфігурація бази даних
+
+Налаштування підключення передаються через змінні середовища.
+
+| Змінна | Значення в Docker за замовчуванням |
+|---|---|
+| POSTGRES_HOST | db |
+| POSTGRES_PORT | 5432 |
+| POSTGRES_DB | expense_tracker |
+| POSTGRES_USER | expense_user |
+| POSTGRES_PASSWORD | expense_password |
+
+Зазначені облікові дані призначені для локального
+навчального середовища.
+
+Приклад конфігурації наведено у файлі .env.example.
+Файл .env не додається до Git-репозиторію.
+
+PostgreSQL доступний з хост-системи через порт 5433,
+а всередині Docker-мережі використовується порт 5432.
+
+## Міграції бази даних
+
+Для керування версіями схеми бази даних використовується
+Alembic через Flask-Migrate.
+
+Реалізовано дві послідовні міграції:
+
+| Revision ID | Призначення |
+|---|---|
+| f604e231a820 | Створення початкової схеми бази даних |
+| 45c296b6f7c5 | Додавання початкової валюти UAH |
+
+Під час запуску Docker-контейнера скрипт entrypoint.sh
+автоматично виконує:
+
+```bash
+python -m flask --app app db upgrade
+```
+
+Після успішного застосування міграцій запускається Flask.
+
+У разі помилки міграції запуск застосунку переривається.
+
+Перевірка поточної версії:
+
+```bash
+docker compose exec app python -m flask --app app db current
+```
+
+Перегляд історії міграцій:
+
+```bash
+docker compose exec app python -m flask --app app db history
+```
+
+Перевірка відповідності ORM-моделей схемі БД:
+
+```bash
+docker compose exec app python -m flask --app app db check
+```
+
+Автоматичне застосування обох міграцій перевірено
+на окремій порожній базі даних expense_tracker_test.
+
+Без ручного створення таблиць було отримано:
+
+- alembic_version;
+- categories;
+- currencies;
+- records;
+- users.
+
+Також автоматично створено валюту UAH з курсом 1.
+
+## Валідація вхідних даних та DTO
+
+Для валідації використовується бібліотека Marshmallow.
+
+### Схеми вхідних даних
+
+| Схема | Призначення |
+|---|---|
+| UserCreateSchema | Створення користувача |
+| CategoryCreateSchema | Створення категорії |
+| CurrencyCreateSchema | Створення валюти |
+| RecordCreateSchema | Створення витрати |
+| RecordFilterSchema | Фільтрація витрат |
+
+### Проміжні DTO
+
+| Схема | Призначення |
+|---|---|
+| UserDTOSchema | Перевірка даних користувача після визначення валюти |
+| RecordDTOSchema | Перевірка запису після визначення currency_id |
+
+Послідовність обробки POST /record:
+
+1. Отримання JSON.
+2. Валідація через RecordCreateSchema.
+3. Перевірка існування користувача та категорії.
+4. Визначення валюти запису.
+5. Формування та валідація RecordDTOSchema.
+6. Створення ORM-об'єкта Record.
+7. Збереження запису в PostgreSQL.
+8. Серіалізація відповіді у JSON.
+
+Перевіряються:
+
+- обов'язкові поля;
+- типи даних;
+- додатні цілі ідентифікатори;
+- непорожні назви довжиною до 100 символів;
+- додатні скінченні грошові суми;
+- додатні скінченні курси валют;
+- точність числових полів;
+- формат коду валюти;
+- відсутність NaN та Infinity;
+- коректність JSON-об'єкта.
+
+Некоректні дані повертають HTTP 400 Bad Request
+із деталями помилок.
+
+Приклад:
+
+```json
+{
+  "error": "invalid_request",
+  "message": "Validation failed",
+  "details": {
+    "amount": [
+      "Must be a positive finite number."
+    ]
+  }
+}
+```
+
+## Бізнес-логіка Currency
+
+Початковою валютою системи обрано UAH з курсом 1.
+
+Якщо під час створення користувача поле
+default_currency_id не передано, йому призначається UAH.
+
+Якщо default_currency_id передано, використовується
+відповідна наявна валюта.
+
+Під час створення витрати застосовується алгоритм:
+
+```text
+Якщо currency_code передано:
+    знайти валюту за її кодом
+Інакше:
+    використати валюту користувача за замовчуванням
+
+Якщо валюту не знайдено:
+    повернути HTTP 404
+
+Зберегти currency_id у записі витрат
+```
+
+Явно зазначений код валюти має пріоритет над валютою
+користувача за замовчуванням.
+
+Зміна валюти користувача впливає лише на нові витрати.
+Раніше створені записи зберігають власну валюту.
+
+Сума витрати зберігається в оригінальній валюті.
+Автоматична конвертація сум не виконується.
+
+Курси USD, EUR та GBP, використані під час тестування,
+є демонстраційними.
+
+## REST API лабораторної роботи №3
+
+Базовий URL:
+
+`http://127.0.0.1:8000`
+
+Збережено всі 11 маршрутів лабораторної роботи №2,
+додано чотири маршрути для Currency та збережено два
+Healthcheck-маршрути.
+
+### User API
+
+| Метод | Маршрут | Статус |
+|---|---|---|
+| GET | /users | 200 |
+| GET | /user/{user_id} | 200 |
+| POST | /user | 201 |
+| DELETE | /user/{user_id} | 204 |
+| PATCH | /user/{user_id}/currency | 200 |
+
+### Category API
+
+| Метод | Маршрут | Статус |
+|---|---|---|
+| GET | /category | 200 |
+| POST | /category | 201 |
+| DELETE | /category/{category_id} | 204 |
+
+### Record API
+
+| Метод | Маршрут | Статус |
+|---|---|---|
+| POST | /record | 201 |
+| GET | /record/{record_id} | 200 |
+| DELETE | /record/{record_id} | 204 |
+| GET | /record?user_id=1 | 200 |
+| GET | /record?category_id=1 | 200 |
+| GET | /record?user_id=1&category_id=1 | 200 |
+
+### Currency API
+
+| Метод | Маршрут | Статус |
+|---|---|---|
+| GET | /currency | 200 |
+| POST | /currency | 201 |
+| GET | /currency/{currency_id} | 200 |
+
+### Healthcheck API
+
+| Метод | Маршрут | Статус |
+|---|---|---|
+| GET | /healthz/live | 200 |
+| GET | /healthz/ready | 200 або 503 |
+
+## Приклади виконання індивідуального завдання
+
+### Створення валюти
+
+POST /currency
+
+```json
+{
+  "code": "USD",
+  "rate": "42.50"
+}
+```
+
+Очікуваний статус: 201 Created.
+
+### Створення користувача з валютою за замовчуванням
+
+POST /user
+
+```json
+{
+  "name": "Anna",
+  "default_currency_id": 2
+}
+```
+
+Очікуваний статус: 201 Created.
+
+### Створення категорії
+
+POST /category
+
+```json
+{
+  "name": "Food"
+}
+```
+
+Очікуваний статус: 201 Created.
+
+### Створення витрати з явно зазначеною валютою
+
+POST /record
+
+```json
+{
+  "user_id": 1,
+  "category_id": 1,
+  "amount": "150.50",
+  "currency_code": "USD"
+}
+```
+
+Приклад успішної відповіді:
+
+```json
+{
+  "id": 10,
+  "user_id": 1,
+  "category_id": 1,
+  "currency_id": 2,
+  "currency_code": "USD",
+  "amount": "150.50",
+  "created_at": "2026-12-15T11:21:26.647809+00:00"
+}
+```
+
+### Створення витрати без зазначення валюти
+
+POST /record
+
+```json
+{
+  "user_id": 1,
+  "category_id": 1,
+  "amount": "200.00"
+}
+```
+
+Якщо валюта користувача за замовчуванням — EUR,
+запис автоматично створюється в EUR.
+
+### Зміна валюти користувача
+
+PATCH /user/1/currency
+
+```json
+{
+  "default_currency_id": 3
+}
+```
+
+Очікуваний статус: 200 OK.
+
+### Неіснуюча валюта
+
+POST /record
+
+```json
+{
+  "user_id": 1,
+  "category_id": 1,
+  "amount": "100.00",
+  "currency_code": "ZZZ"
+}
+```
+
+Очікувана відповідь: HTTP 404 Not Found.
+
+```json
+{
+  "error": "not_found",
+  "message": "Currency not found"
+}
+```
+
+Ідентифікатори в прикладах відповідають демонстраційним
+даним. Під час нового запуску необхідно використовувати
+фактичні ідентифікатори створених ресурсів.
+
+## HTTP status-коди
+
+| Код | Призначення |
+|---|---|
+| 200 OK | Успішне отримання або оновлення ресурсу |
+| 201 Created | Успішне створення ресурсу |
+| 204 No Content | Успішне видалення |
+| 400 Bad Request | Некоректні вхідні дані |
+| 404 Not Found | Ресурс не знайдено |
+| 503 Service Unavailable | База даних недоступна для readiness |
+
+Збережено обов'язкову помилку лабораторної роботи №2
+для GET /record без параметрів фільтрації:
+
+```json
+{
+  "error": "invalid_request",
+  "message": "At least one query parameter ('user_id' or 'category_id') is required for filtration"
+}
+```
+
+## Запуск застосунку через Docker Compose
+
+Перевірити конфігурацію:
+
+```bash
+docker compose config --quiet
+```
+
+Зібрати та запустити сервіси:
+
+```bash
+docker compose up --build -d --wait
+```
+
+Перевірити стан контейнерів:
+
+```bash
+docker compose ps
+```
+
+Повинні працювати два сервіси:
+
+- app — Flask REST API;
+- db — PostgreSQL 16.
+
+Переглянути логи:
+
+```bash
+docker compose logs app
+```
+
+API доступний за адресою:
+
+`http://127.0.0.1:8000`
+
+## Локальний запуск застосунку
+
+Для локального запуску необхідно мати Python 3.12
+та запущений PostgreSQL.
+
+Створити віртуальне середовище:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Встановити залежності:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Запустити лише базу даних:
+
+```powershell
+docker compose up -d db --wait
+```
+
+Якщо Docker-сервіс app уже запущено, зупинити його,
+щоб звільнити порт 8000:
+
+```powershell
+docker compose stop app
+```
+
+Для стандартної локальної конфігурації використовується
+PostgreSQL на 127.0.0.1:5433.
+
+Застосувати міграції:
+
+```powershell
+python -m flask --app app db upgrade
+```
+
+Запустити Flask:
+
+```powershell
+python -m flask --app app run --host 127.0.0.1 --port 8000
+```
+
+Якщо використовуються нестандартні облікові дані,
+необхідно передати відповідні змінні середовища.
+
+## Healthcheck API
+
+Liveness перевіряє працездатність Flask-застосунку.
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/healthz/live
+```
+
+Readiness виконує SQL-запит SELECT 1 до PostgreSQL.
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/healthz/ready
+```
+
+При доступній базі даних повертається:
+
+```json
+{
+  "status": "ready",
+  "database": "connected",
+  "timestamp": "2026-12-15T11:23:05.204701+00:00"
+}
+```
+
+У разі недоступності PostgreSQL readiness повертає
+HTTP 503 Service Unavailable.
+
+## Персистентність даних
+
+Для збереження PostgreSQL використовується іменований
+Docker Volume postgres_data.
+
+Дані зберігаються після зупинки та повторного
+створення контейнерів.
+
+Перевірку виконано за допомогою команд:
+
+```bash
+docker compose down
+docker compose up -d --wait
+```
+
+Після перезапуску порівняно записи витрат,
+їх ідентифікатори, суми, валюти та час створення.
+
+Результат автоматичної перевірки:
+
+```text
+PASS: All expense records preserved after restart
+```
+
+Для звичайної зупинки застосунку використовується
+docker compose down без параметра -v.
+
+Параметр -v видаляє Docker Volume разом із даними
+PostgreSQL, тому його не слід використовувати
+для звичайного перезапуску.
+
+## Bruno OpenCollection
+
+Колекцію Expense Tracker API розширено до 26 запитів.
+
+Збережено 14 запитів попередньої лабораторної роботи
+та додано 12 нових запитів.
+
+| № | Назва запиту | Метод | Очікуваний статус |
+|---|---|---|---|
+| 15 | Get Currencies | GET | 200 |
+| 16 | Create Currency | POST | 201 |
+| 17 | Get Currency by ID | GET | 200 |
+| 18 | Create User with Default Currency | POST | 201 |
+| 19 | Update User Default Currency | PATCH | 200 |
+| 20 | Create Record with Explicit Currency | POST | 201 |
+| 21 | Create Record with Default Currency | POST | 201 |
+| 22 | Create Record with Unknown Currency | POST | 404 |
+| 23 | Create Currency with Invalid Rate | POST | 400 |
+| 24 | Create Record with Invalid Amount | POST | 400 |
+| 25 | Healthcheck Liveness | GET | 200 |
+| 26 | Healthcheck Readiness | GET | 200 |
+
+Усі 12 нових запитів успішно протестовано вручну
+в застосунку Bruno.
+
+Для тестування необхідно:
+
+1. Запустити Docker Compose.
+2. Відкрити директорію bruno_collection у Bruno.
+3. Вибрати середовище Local.
+4. Перевірити значення base_url.
+5. Створити необхідні валюти, користувачів та категорії.
+6. Використовувати актуальні ID у запитах.
+7. Виконувати позитивні та негативні сценарії окремо.
+
+Колекція містить DELETE-запити, тому не рекомендується
+запускати її повністю на базі з важливими даними.
+
+Повторне створення валюти з наявним кодом повертає
+HTTP 400 через вимогу унікальності коду.
+
+## Результати тестування
+
+| Перевірка | Результат |
+|---|---|
+| Підключення PostgreSQL | Успішно |
+| Створення ORM-моделей | Успішно |
+| Автоматичне застосування міграцій | Успішно |
+| Міграції на порожній БД | Успішно |
+| Валідація JSON | Успішно |
+| Валідація проміжних DTO | Успішно |
+| Створення валют | Успішно |
+| Явно зазначена валюта витрати | Успішно |
+| Валюта користувача за замовчуванням | Успішно |
+| Зміна валюти користувача | Успішно |
+| Збереження валют попередніх витрат | Успішно |
+| Фільтрація витрат | Успішно |
+| Обробка HTTP 400 та 404 | Успішно |
+| Каскадне видалення користувача | Успішно |
+| Каскадне видалення категорії | Успішно |
+| Персистентність після перезапуску | Успішно |
+| Healthcheck API при доступній БД | Успішно |
+| Bruno — 12 нових запитів | Успішно |
+| Ruff | Успішно |
+
+## Перевірка якості коду
+
+```powershell
+python -m pip install -r requirements-dev.txt
+ruff check .
+```
+
+Результат:
+
+```text
+All checks passed!
+```
+
+## Результат лабораторної роботи №3
+
+У результаті виконання лабораторної роботи інтегровано
+PostgreSQL 16, SQLAlchemy ORM, версіоновані міграції
+Alembic та валідацію Marshmallow.
+
+In-Memory сховище замінено на реляційну базу даних
+із зовнішніми ключами та каскадним видаленням.
+
+Реалізовано індивідуальний варіант №1 Currency,
+автоматичне визначення валюти витрат, збереження
+даних після перезапуску контейнерів та автоматичне
+застосування міграцій під час запуску застосунку.
+
+Колекцію Bruno OpenCollection розширено до 26 запитів.
+
+Працездатність основних функцій підтверджено
+практичним тестуванням REST API, PostgreSQL,
+Docker Compose та Bruno.
