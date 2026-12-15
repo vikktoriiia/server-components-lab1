@@ -1,100 +1,231 @@
-from dataclasses import asdict
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
 
-from flask import Flask, jsonify, request
+from flask import Blueprint, jsonify, request
+from marshmallow import ValidationError
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from models import Category, Record, User
-from storage import (
-    categories,
-    category_id_counter,
-    record_id_counter,
-    records,
-    user_id_counter,
-    users,
+from extensions import db
+from models import Category, Currency, Record, User
+from schemas import (
+    CategoryCreateSchema,
+    CategorySchema,
+    CurrencyCreateSchema,
+    CurrencySchema,
+    RecordCreateSchema,
+    RecordDTOSchema,
+    RecordFilterSchema,
+    RecordSchema,
+    UserCreateSchema,
+    UserDTOSchema,
+    UserSchema,
 )
 
-app = Flask(__name__)
+api = Blueprint("api", __name__)
+
+
+def error_response(error, message, status=400):
+    return jsonify({"error": error, "message": message}), status
+
+
+def load_json(schema):
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        raise ValidationError("JSON object is required")
+
+    return schema.load(data)
+
+
+def find_currency(code):
+    return db.session.scalar(db.select(Currency).where(Currency.code == code))
+
+
+@api.errorhandler(ValidationError)
+def handle_validation_error(error):
+    return jsonify(
+        {
+            "error": "invalid_request",
+            "message": "Validation failed",
+            "details": error.messages,
+        }
+    ), 400
+
+
+@api.errorhandler(IntegrityError)
+def handle_integrity_error(error):
+    db.session.rollback()
+    return error_response(
+        "integrity_error",
+        "Database constraint violation",
+    )
 
 
 # Healthcheck endpoints
 
 
-@app.route("/healthz/live", methods=["GET"])
+@api.get("/healthz/live")
 def liveness_check():
-    return jsonify({
-        "status": "alive",
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    }), 200
+    return jsonify(
+        {
+            "status": "alive",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    ), 200
 
 
-@app.route("/healthz/ready", methods=["GET"])
+@api.get("/healthz/ready")
 def readiness_check():
-    return jsonify({
-        "status": "ready",
-        "database": "not_connected_yet",
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    }), 200
+    try:
+        db.session.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify(
+            {
+                "status": "not_ready",
+                "database": "disconnected",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        ), 503
+
+    return jsonify(
+        {
+            "status": "ready",
+            "database": "connected",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    ), 200
+
+
+# Currency endpoints
+
+
+@api.get("/currency")
+def get_currencies():
+    currencies = db.session.scalars(db.select(Currency).order_by(Currency.id)).all()
+
+    return jsonify(CurrencySchema(many=True).dump(currencies)), 200
+
+
+@api.post("/currency")
+def create_currency():
+    data = load_json(CurrencyCreateSchema())
+
+    if find_currency(data["code"]) is not None:
+        return error_response(
+            "invalid_request",
+            "Currency code already exists",
+        )
+
+    currency = Currency(**data)
+
+    db.session.add(currency)
+    db.session.commit()
+
+    return jsonify(CurrencySchema().dump(currency)), 201
+
+
+@api.get("/currency/<int:currency_id>")
+def get_currency(currency_id):
+    currency = db.session.get(Currency, currency_id)
+
+    if currency is None:
+        return error_response("not_found", "Currency not found", 404)
+
+    return jsonify(CurrencySchema().dump(currency)), 200
 
 
 # User endpoints
 
 
-@app.get("/users")
+@api.get("/users")
 def get_users():
-    return jsonify([asdict(user) for user in users.values()]), 200
+    users = db.session.scalars(db.select(User).order_by(User.id)).all()
+
+    return jsonify(UserSchema(many=True).dump(users)), 200
 
 
-@app.get("/user/<int:user_id>")
+@api.get("/user/<int:user_id>")
 def get_user(user_id):
-    user = users.get(user_id)
+    user = db.session.get(User, user_id)
 
     if user is None:
-        return jsonify({
-            "error": "not_found",
-            "message": "User not found"
-        }), 404
+        return error_response("not_found", "User not found", 404)
 
-    return jsonify(asdict(user)), 200
+    return jsonify(UserSchema().dump(user)), 200
 
 
-@app.post("/user")
+@api.post("/user")
 def create_user():
-    data = request.get_json(silent=True)
+    data = load_json(UserCreateSchema())
 
-    if not isinstance(data, dict):
-        return jsonify({
-            "error": "invalid_request",
-            "message": "JSON object is required"
-        }), 400
+    currency_id = data.get("default_currency_id")
 
-    name = data.get("name")
+    if currency_id is None:
+        currency = find_currency("UAH")
+    else:
+        currency = db.session.get(Currency, currency_id)
 
-    if not isinstance(name, str) or not name.strip():
-        return jsonify({
-            "error": "invalid_request",
-            "message": "Name must be a non-empty string"
-        }), 400
+    if currency is None:
+        return error_response("not_found", "Currency not found", 404)
 
-    user = User(id=next(user_id_counter), name=name.strip())
-    users[user.id] = user
+    dto = UserDTOSchema().load(
+        {
+            "name": data["name"],
+            "default_currency_id": currency.id,
+        }
+    )
 
-    return jsonify(asdict(user)), 201
+    user = User(**dto)
+
+    db.session.add(user)
+    db.session.commit()
+
+    return jsonify(UserSchema().dump(user)), 201
 
 
-@app.delete("/user/<int:user_id>")
+@api.patch("/user/<int:user_id>/currency")
+def update_user_currency(user_id):
+    user = db.session.get(User, user_id)
+
+    if user is None:
+        return error_response("not_found", "User not found", 404)
+
+    data = load_json(UserCreateSchema(only=("default_currency_id",)))
+
+    if "default_currency_id" not in data:
+        return error_response(
+            "invalid_request",
+            "default_currency_id is required",
+        )
+
+    currency = db.session.get(Currency, data["default_currency_id"])
+
+    if currency is None:
+        return error_response("not_found", "Currency not found", 404)
+
+    dto = UserDTOSchema().load(
+        {
+            "name": user.name,
+            "default_currency_id": currency.id,
+        }
+    )
+
+    user.default_currency_id = dto["default_currency_id"]
+    db.session.commit()
+
+    return jsonify(UserSchema().dump(user)), 200
+
+
+@api.delete("/user/<int:user_id>")
 def delete_user(user_id):
-    if user_id not in users:
-        return jsonify({
-            "error": "not_found",
-            "message": "User not found"
-        }), 404
+    user = db.session.get(User, user_id)
 
-    for record_id in list(records):
-        if records[record_id].user_id == user_id:
-            del records[record_id]
+    if user is None:
+        return error_response("not_found", "User not found", 404)
 
-    del users[user_id]
+    db.session.delete(user)
+    db.session.commit()
 
     return "", 204
 
@@ -102,48 +233,33 @@ def delete_user(user_id):
 # Category endpoints
 
 
-@app.get("/category")
+@api.get("/category")
 def get_categories():
-    return jsonify([asdict(category) for category in categories.values()]), 200
+    categories = db.session.scalars(db.select(Category).order_by(Category.id)).all()
+
+    return jsonify(CategorySchema(many=True).dump(categories)), 200
 
 
-@app.post("/category")
+@api.post("/category")
 def create_category():
-    data = request.get_json(silent=True)
+    data = load_json(CategoryCreateSchema())
+    category = Category(**data)
 
-    if not isinstance(data, dict):
-        return jsonify({
-            "error": "invalid_request",
-            "message": "JSON object is required"
-        }), 400
+    db.session.add(category)
+    db.session.commit()
 
-    name = data.get("name")
-
-    if not isinstance(name, str) or not name.strip():
-        return jsonify({
-            "error": "invalid_request",
-            "message": "Name must be a non-empty string"
-        }), 400
-
-    category = Category(id=next(category_id_counter), name=name.strip())
-    categories[category.id] = category
-
-    return jsonify(asdict(category)), 201
+    return jsonify(CategorySchema().dump(category)), 201
 
 
-@app.delete("/category/<int:category_id>")
+@api.delete("/category/<int:category_id>")
 def delete_category(category_id):
-    if category_id not in categories:
-        return jsonify({
-            "error": "not_found",
-            "message": "Category not found"
-        }), 404
+    category = db.session.get(Category, category_id)
 
-    for record_id in list(records):
-        if records[record_id].category_id == category_id:
-            del records[record_id]
+    if category is None:
+        return error_response("not_found", "Category not found", 404)
 
-    del categories[category_id]
+    db.session.delete(category)
+    db.session.commit()
 
     return "", 204
 
@@ -151,133 +267,89 @@ def delete_category(category_id):
 # Record endpoints
 
 
-@app.post("/record")
+@api.post("/record")
 def create_record():
-    data = request.get_json(silent=True)
+    data = load_json(RecordCreateSchema())
 
-    if not isinstance(data, dict):
-        return jsonify({
-            "error": "invalid_request",
-            "message": "JSON object is required"
-        }), 400
+    user = db.session.get(User, data["user_id"])
 
-    user_id = data.get("user_id")
-    category_id = data.get("category_id")
+    if user is None:
+        return error_response("not_found", "User not found", 404)
 
-    if (
-        type(user_id) is not int
-        or type(category_id) is not int
-        or user_id <= 0
-        or category_id <= 0
-    ):
-        return jsonify({
-            "error": "invalid_request",
-            "message": "user_id and category_id must be positive integers"
-        }), 400
+    category = db.session.get(Category, data["category_id"])
 
-    if user_id not in users:
-        return jsonify({
-            "error": "not_found",
-            "message": "User not found"
-        }), 404
+    if category is None:
+        return error_response("not_found", "Category not found", 404)
 
-    if category_id not in categories:
-        return jsonify({
-            "error": "not_found",
-            "message": "Category not found"
-        }), 404
+    if "currency_code" in data:
+        currency = find_currency(data["currency_code"])
+    else:
+        currency = user.default_currency
 
-    try:
-        amount = Decimal(str(data.get("amount")))
+    if currency is None:
+        return error_response("not_found", "Currency not found", 404)
 
-        if not amount.is_finite() or amount <= 0:
-            raise ValueError
-
-    except (InvalidOperation, ValueError):
-        return jsonify({
-            "error": "invalid_request",
-            "message": "Amount must be a positive decimal number"
-        }), 400
-
-    record = Record(
-        id=next(record_id_counter),
-        user_id=user_id,
-        category_id=category_id,
-        created_at=datetime.now(timezone.utc).isoformat(),
-        amount=amount,
+    dto = RecordDTOSchema().load(
+        {
+            "user_id": user.id,
+            "category_id": category.id,
+            "currency_id": currency.id,
+            "amount": data["amount"],
+        }
     )
 
-    records[record.id] = record
+    record = Record(**dto)
 
-    return jsonify(asdict(record)), 201
+    db.session.add(record)
+    db.session.commit()
+
+    return jsonify(RecordSchema().dump(record)), 201
 
 
-@app.get("/record/<int:record_id>")
+@api.get("/record/<int:record_id>")
 def get_record(record_id):
-    record = records.get(record_id)
+    record = db.session.get(Record, record_id)
 
     if record is None:
-        return jsonify({
-            "error": "not_found",
-            "message": "Record not found"
-        }), 404
+        return error_response("not_found", "Record not found", 404)
 
-    return jsonify(asdict(record)), 200
+    return jsonify(RecordSchema().dump(record)), 200
 
 
-@app.delete("/record/<int:record_id>")
+@api.delete("/record/<int:record_id>")
 def delete_record(record_id):
-    if record_id not in records:
-        return jsonify({
-            "error": "not_found",
-            "message": "Record not found"
-        }), 404
+    record = db.session.get(Record, record_id)
 
-    del records[record_id]
+    if record is None:
+        return error_response("not_found", "Record not found", 404)
+
+    db.session.delete(record)
+    db.session.commit()
 
     return "", 204
 
 
-@app.get("/record")
+@api.get("/record")
 def filter_records():
-    user_id = request.args.get("user_id")
-    category_id = request.args.get("category_id")
-
-    if user_id is None and category_id is None:
-        return jsonify({
-            "error": "invalid_request",
-            "message": (
+    if "user_id" not in request.args and "category_id" not in request.args:
+        return error_response(
+            "invalid_request",
+            (
                 "At least one query parameter "
                 "('user_id' or 'category_id') is required for filtration"
-            )
-        }), 400
+            ),
+        )
 
-    try:
-        if user_id is not None:
-            user_id = int(user_id)
-            if user_id <= 0:
-                raise ValueError
+    data = RecordFilterSchema().load(request.args.to_dict())
 
-        if category_id is not None:
-            category_id = int(category_id)
-            if category_id <= 0:
-                raise ValueError
+    query = db.select(Record)
 
-    except ValueError:
-        return jsonify({
-            "error": "invalid_request",
-            "message": "Query parameters must be positive integers"
-        }), 400
+    if "user_id" in data:
+        query = query.where(Record.user_id == data["user_id"])
 
-    result = [
-        asdict(record)
-        for record in records.values()
-        if (user_id is None or record.user_id == user_id)
-        and (category_id is None or record.category_id == category_id)
-    ]
+    if "category_id" in data:
+        query = query.where(Record.category_id == data["category_id"])
 
-    return jsonify(result), 200
+    records = db.session.scalars(query.order_by(Record.id)).all()
 
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8080)
+    return jsonify(RecordSchema(many=True).dump(records)), 200
