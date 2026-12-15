@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 RUN useradd --create-home appuser
 
-COPY app.py config.py extensions.py models.py views.py schemas.py .
+COPY app.py auth.py config.py extensions.py models.py views.py schemas.py .
 COPY migrations/ ./migrations/
 COPY entrypoint.sh .
 
