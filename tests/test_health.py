@@ -56,4 +56,3 @@ def test_readiness_timestamp(client):
         0,
         tzinfo=timezone.utc,
     ).isoformat()
-    

@@ -257,4 +257,3 @@ def test_invalid_record_amount(
     )
 
     assert response.status_code == 400
-    

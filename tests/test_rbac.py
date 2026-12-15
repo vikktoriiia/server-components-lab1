@@ -330,4 +330,3 @@ def test_deleted_user_token_is_rejected(
     )
 
     assert response.status_code == 401
-    
