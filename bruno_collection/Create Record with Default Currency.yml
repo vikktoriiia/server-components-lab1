@@ -1,0 +1,20 @@
+info:
+  name: Create Record with Default Currency
+  type: http
+  seq: 21
+
+http:
+  method: POST
+  url: "{{base_url}}/record"
+  body:
+    type: json
+    data: |-
+      {"user_id":1,"category_id":1,"amount":"200.00"}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

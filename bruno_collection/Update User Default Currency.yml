@@ -1,0 +1,20 @@
+info:
+  name: Update User Default Currency
+  type: http
+  seq: 19
+
+http:
+  method: PATCH
+  url: "{{base_url}}/user/1/currency"
+  body:
+    type: json
+    data: |-
+      {"default_currency_id":3}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

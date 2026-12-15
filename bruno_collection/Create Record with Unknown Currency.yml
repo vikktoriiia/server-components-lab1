@@ -1,0 +1,20 @@
+info:
+  name: Create Record with Unknown Currency
+  type: http
+  seq: 22
+
+http:
+  method: POST
+  url: "{{base_url}}/record"
+  body:
+    type: json
+    data: |-
+      {"user_id":1,"category_id":1,"amount":"100.00","currency_code":"ZZZ"}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,20 @@
+info:
+  name: Create Currency with Invalid Rate
+  type: http
+  seq: 23
+
+http:
+  method: POST
+  url: "{{base_url}}/currency"
+  body:
+    type: json
+    data: |-
+      {"code":"CHF","rate":0}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
