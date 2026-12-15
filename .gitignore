@@ -15,6 +15,12 @@ __pycache__/
 .idea/
 .vscode/
 
+# Test coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
 # Operating system files
 .DS_Store
 Thumbs.db
