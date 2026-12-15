@@ -2,9 +2,9 @@ name: Continuous Integration
 
 on:
   push:
-    branches: ["main", "master", "lab2"]
+    branches: ["main", "master", "lab2", "lab3"]
   pull_request:
-    branches: ["main", "master", "lab2"]
+    branches: ["main", "master", "lab2", "lab3"]
 
 permissions:
   contents: read
@@ -34,4 +34,34 @@ jobs:
         run: docker build -t server-components-lab1:latest .
 
       - name: Validate Docker Compose configuration
-        run: docker compose config
+        run: docker compose config --quiet
+
+      - name: Start application and PostgreSQL
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Check container status
+        run: docker compose ps
+
+      - name: Check Liveness API
+        run: curl --fail --show-error http://127.0.0.1:8000/healthz/live
+
+      - name: Check Readiness API
+        run: curl --fail --show-error http://127.0.0.1:8000/healthz/ready
+
+      - name: Check database migration revision
+        run: docker compose exec -T app python -m flask --app app db current
+
+      - name: Check database schema
+        run: docker compose exec -T app python -m flask --app app db check
+
+      - name: Check currencies API
+        run: curl --fail --show-error http://127.0.0.1:8000/currency
+
+      - name: Show Docker Compose logs
+        if: always()
+        run: docker compose logs
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v
+        
