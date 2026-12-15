@@ -1,0 +1,27 @@
+info:
+  name: Create Own Record
+  type: http
+  seq: 41
+
+http:
+  method: POST
+  url: "{{base_url}}/record"
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "user_id": 6,
+        "category_id": 1,
+        "amount": "150.50"
+      }
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

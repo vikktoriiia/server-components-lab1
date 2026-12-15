@@ -10,7 +10,10 @@ http:
     - name: category_id
       value: "2"
       type: query
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

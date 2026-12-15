@@ -6,7 +6,10 @@ info:
 http:
   method: DELETE
   url: "{{base_url}}/record/1"
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

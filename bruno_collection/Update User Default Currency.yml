@@ -10,7 +10,10 @@ http:
     type: json
     data: |-
       {"default_currency_id":3}
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

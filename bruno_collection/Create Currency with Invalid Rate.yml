@@ -10,7 +10,10 @@ http:
     type: json
     data: |-
       {"code":"CHF","rate":0}
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{admin_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

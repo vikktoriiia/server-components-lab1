@@ -1,0 +1,24 @@
+info:
+  name: Register User
+  type: http
+  seq: 27
+
+http:
+  method: POST
+  url: "{{base_url}}/register"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Bruno Test User",
+        "username": "{{username}}",
+        "password": "{{password}}"
+      }
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

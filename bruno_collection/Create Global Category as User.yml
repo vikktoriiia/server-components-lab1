@@ -1,0 +1,25 @@
+info:
+  name: Create Global Category as User
+  type: http
+  seq: 35
+
+http:
+  method: POST
+  url: "{{base_url}}/category/global"
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Forbidden Global Category"
+      }
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

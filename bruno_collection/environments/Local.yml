@@ -1,5 +1,30 @@
 name: Local
 variables:
   - name: base_url
-    value: http://127.0.0.1:8000
-    description: Local API server
+    value: "http://127.0.0.1:8000"
+  - name: username
+    value: ""
+  - name: password
+    value: ""
+  - name: admin_password
+    value: ""
+  - name: auditor_username
+    value: ""
+  - name: auditor_password
+    value: ""
+  - name: access_token
+    value: ""
+  - name: admin_token
+    value: ""
+  - name: auditor_token
+    value: ""
+  - name: new_username
+    value: "bruno_new_user"
+  - name: new_currency_username
+    value: "bruno_currency_user"
+  - name: new_password
+    value: ""
+  - name: user_id
+    value: "6"
+  - name: target_user_id
+    value: "7"

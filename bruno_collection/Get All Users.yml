@@ -6,7 +6,10 @@ info:
 http:
   method: GET
   url: "{{base_url}}/users"
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{admin_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

@@ -1,0 +1,27 @@
+info:
+  name: Create Record as Auditor
+  type: http
+  seq: 40
+
+http:
+  method: POST
+  url: "{{base_url}}/record"
+  headers:
+    - name: Authorization
+      value: "Bearer {{auditor_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "user_id": 6,
+        "category_id": 1,
+        "amount": "100.00"
+      }
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

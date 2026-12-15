@@ -14,7 +14,10 @@ http:
         "category_id": 2,
         "amount": "250.50"
       }
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

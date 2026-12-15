@@ -1,0 +1,25 @@
+info:
+  name: Create Global Category as Admin
+  type: http
+  seq: 34
+
+http:
+  method: POST
+  url: "{{base_url}}/category/global"
+  headers:
+    - name: Authorization
+      value: "Bearer {{admin_token}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Bruno Global Category"
+      }
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

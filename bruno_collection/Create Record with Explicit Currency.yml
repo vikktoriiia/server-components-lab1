@@ -10,7 +10,10 @@ http:
     type: json
     data: |-
       {"user_id":1,"category_id":1,"amount":"150.50","currency_code":"USD"}
-  auth: inherit
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  auth: none
 
 settings:
   encodeUrl: true

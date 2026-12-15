@@ -1,0 +1,23 @@
+info:
+  name: Login Admin
+  type: http
+  seq: 29
+
+http:
+  method: POST
+  url: "{{base_url}}/login"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "admin",
+        "password": "{{admin_password}}"
+      }
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
