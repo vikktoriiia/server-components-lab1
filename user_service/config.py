@@ -33,4 +33,9 @@ class Config:
         "EXPENSE_SERVICE_URL",
         "http://127.0.0.1:8000",
     )
+
+    INTERNAL_SERVICE_TOKEN = os.getenv(
+        "INTERNAL_SERVICE_TOKEN",
+        "",
+    )
     

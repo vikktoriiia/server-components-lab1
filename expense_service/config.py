@@ -27,4 +27,9 @@ class Config:
     GRPC_TIMEOUT = float(
         os.getenv("GRPC_TIMEOUT", "5")
     )
+
+    INTERNAL_SERVICE_TOKEN = os.getenv(
+        "INTERNAL_SERVICE_TOKEN",
+        "",
+    )
     
