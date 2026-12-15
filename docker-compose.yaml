@@ -34,6 +34,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-expense_tracker}
       POSTGRES_USER: ${POSTGRES_USER:-expense_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-expense_password}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
     depends_on:
       db:
         condition: service_healthy
