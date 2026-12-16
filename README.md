@@ -1,8 +1,9 @@
 # Технології розроблення серверних компонентів
 
-> Актуальна реалізація гілки `lab3` описана в розділі
-> «Лабораторна робота №3» наприкінці цього документа.
-> Матеріали лабораторної роботи №2 збережено для історії розвитку проєкту.
+> Актуальна реалізація гілки `lab5` описана в розділі
+> «Лабораторна робота №5» наприкінці цього документа.
+> Матеріали лабораторних робіт №2–4 збережено для
+> історії розвитку проєкту.
 
 ## Загальна інформація
 
@@ -1870,3 +1871,1084 @@ PostgreSQL зі збереженням попередніх даних.
 Колекцію Bruno розширено до 42 запитів.
 Налаштовано GitHub Actions для автоматизованої
 перевірки застосунку з PostgreSQL.
+
+---
+
+# Лабораторна робота №5
+
+## Мікросервісна архітектура, gRPC, Interceptors та JSON-RPC
+
+Виконала: студентка групи ІО-41 Усенко Вікторія.
+
+Гілка розробки: `lab5`.
+
+## Мета роботи
+
+Виконати декомпозицію монолітного серверного застосунку
+Expense Tracker API на незалежні мікросервіси,
+забезпечити ізоляцію баз даних, реалізувати синхронну
+міжсервісну взаємодію через gRPC із використанням
+Protocol Buffers, передавання JWT через Metadata,
+рольовий контроль доступу через Interceptors
+та підтримку JSON-RPC 2.0 Single і Batch Requests.
+
+## Використані технології
+
+- Python 3.12
+- Flask
+- PostgreSQL 16
+- SQLAlchemy ORM
+- Flask-SQLAlchemy
+- Flask-Migrate та Alembic
+- Marshmallow
+- psycopg
+- Argon2id
+- JWT
+- RBAC
+- gRPC
+- Protocol Buffers
+- HTTP/2
+- REST API
+- JSON-RPC 2.0
+- Docker та Docker Compose
+- Bruno OpenCollection YAML
+- Pytest
+- Ruff
+- Git та GitHub
+- GitHub Actions
+
+## Мікросервісна декомпозиція
+
+Монолітний застосунок лабораторної роботи №4
+розділено на два незалежні мікросервіси.
+
+### User Service
+
+Відповідає за:
+
+- реєстрацію користувачів;
+- авторизацію та видачу JWT;
+- безпечне хешування паролів;
+- зберігання профілів користувачів;
+- керування ролями;
+- керування валютою користувача за замовчуванням;
+- перевірку JWT через gRPC;
+- надання інформації про користувачів через gRPC.
+
+### Expense Service
+
+Відповідає за:
+
+- керування категоріями витрат;
+- керування валютами;
+- керування рахунками;
+- створення та видалення записів витрат;
+- отримання та фільтрацію витрат;
+- перевірку користувачів через User Service;
+- реалізацію JSON-RPC 2.0;
+- обробку одиночних і пакетних RPC-запитів.
+
+## Архітектура системи
+
+```mermaid
+flowchart TD
+    Client["Client / Bruno"]
+
+    User["User Service"]
+    Expense["Expense Service"]
+
+    UserDB[("User PostgreSQL")]
+    ExpenseDB[("Expense PostgreSQL")]
+
+    Client -->|REST :8001| User
+    Client -->|REST / JSON-RPC :8000| Expense
+    Client -->|gRPC :50051| User
+
+    Expense -->|gRPC HTTP/2 + JWT Metadata| User
+    User -->|Internal HTTP Currency API| Expense
+
+    User --> UserDB
+    Expense --> ExpenseDB
+```
+
+Кожен мікросервіс має власну базу даних,
+власні ORM-моделі, міграції, Dockerfile
+та програмні залежності.
+
+Прямий доступ одного мікросервісу до бази даних
+іншого мікросервісу не використовується.
+
+## Актуальна структура проєкту
+
+```text
+server-components-lab1/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── user_service/
+│   ├── migrations/
+│   ├── app.py
+│   ├── auth.py
+│   ├── config.py
+│   ├── expense_client.py
+│   ├── extensions.py
+│   ├── grpc_auth.py
+│   ├── grpc_server.py
+│   ├── interceptors.py
+│   ├── models.py
+│   ├── schemas.py
+│   ├── views.py
+│   ├── Dockerfile
+│   ├── entrypoint.sh
+│   └── requirements.txt
+├── expense_service/
+│   ├── migrations/
+│   ├── app.py
+│   ├── auth.py
+│   ├── config.py
+│   ├── extensions.py
+│   ├── grpc_client.py
+│   ├── interceptors.py
+│   ├── json_rpc.py
+│   ├── models.py
+│   ├── schemas.py
+│   ├── services.py
+│   ├── views.py
+│   ├── Dockerfile
+│   ├── entrypoint.sh
+│   └── requirements.txt
+├── proto/
+│   ├── __init__.py
+│   ├── auth.proto
+│   ├── auth_pb2.py
+│   └── auth_pb2_grpc.py
+├── bruno_collection/
+│   ├── environments/
+│   ├── proto/
+│   ├── opencollection.yml
+│   └── Requests (*.yml)
+├── integration_tests/
+│   ├── conftest.py
+│   ├── test_accounts.py
+│   ├── test_auth.py
+│   ├── test_grpc.py
+│   ├── test_health.py
+│   ├── test_json_rpc.py
+│   ├── test_rbac.py
+│   └── test_records.py
+├── docker-compose.yaml
+├── requirements.txt
+├── requirements-dev.txt
+├── pyproject.toml
+├── .env.example
+├── .dockerignore
+├── .gitignore
+├── .gitattributes
+└── README.md
+```
+
+Застарілий монолітний код видалено з гілки `lab5`.
+Попередня реалізація доступна в гілці `lab4`
+та історії Git.
+
+## Ізоляція баз даних
+
+Використовується підхід Database per Service.
+
+| Характеристика | User Service | Expense Service |
+|---|---|---|
+| PostgreSQL | 16 | 16 |
+| Docker-сервіс БД | user-db | expense-db |
+| Назва БД | user_service_db | expense_service_db |
+| Користувач БД | user_service_user | expense_service_user |
+| Зовнішній порт БД | 5434 | 5433 |
+| Внутрішній порт БД | 5432 | 5432 |
+| Docker Volume | user_postgres_data | expense_postgres_data |
+
+### User Database
+
+Містить таблицю `users`.
+
+| Поле | Призначення |
+|---|---|
+| id | Ідентифікатор користувача |
+| name | Ім'я користувача |
+| username | Унікальне ім'я для авторизації |
+| password_hash | Хеш пароля |
+| role | Роль user, auditor або admin |
+| default_currency_id | Ідентифікатор валюти за замовчуванням |
+
+### Expense Database
+
+Містить таблиці:
+
+| Таблиця | Призначення |
+|---|---|
+| categories | Персональні та глобальні категорії |
+| currencies | Валюти та їхні курси |
+| accounts | Рахунки користувачів |
+| records | Записи витрат |
+
+Між базами даних відсутні Foreign Key constraints.
+
+Поля `user_id`, `owner_id` та `default_currency_id`,
+які посилаються на ресурси іншого мікросервісу,
+зберігаються як логічні ідентифікатори.
+
+Існування пов'язаних ресурсів перевіряється
+через міжсервісні API.
+
+## Docker Compose
+
+У системі працюють чотири контейнери.
+
+| Сервіс | Призначення | Зовнішній порт |
+|---|---|---|
+| user-service | REST API та gRPC User Service | 8001, 50051 |
+| expense-service | REST API та JSON-RPC Expense Service | 8000 |
+| user-db | PostgreSQL для користувачів | 5434 |
+| expense-db | PostgreSQL для витрат | 5433 |
+
+Використовуються три окремі Docker-мережі:
+
+- `user-db-network`;
+- `expense-db-network`;
+- `services-network`.
+
+Мережі баз даних відокремлені одна від одної.
+
+Для міжсервісної взаємодії використовується
+спільна мережа `services-network`.
+
+## Міграції PostgreSQL
+
+Для кожного мікросервісу створено окрему
+історію міграцій Alembic.
+
+| Мікросервіс | Revision ID | Призначення |
+|---|---|---|
+| User Service | 6d9b55358f5c | Початкова схема користувачів |
+| Expense Service | dc2928ca1818 | Початкова схема витрат |
+| Expense Service | a5b000000001 | Додавання початкової валюти UAH |
+
+Міграції автоматично застосовуються
+під час запуску контейнерів.
+
+Перевірка User Service:
+
+```bash
+docker compose exec user-service python -m flask --app app db current
+```
+
+```bash
+docker compose exec user-service python -m flask --app app db check
+```
+
+Перевірка Expense Service:
+
+```bash
+docker compose exec expense-service python -m flask --app app db current
+```
+
+```bash
+docker compose exec expense-service python -m flask --app app db check
+```
+
+Обидві бази даних мають актуальні версії міграцій.
+Незастосованих змін ORM-схем не виявлено.
+
+## gRPC та Protocol Buffers
+
+Контракт міжсервісної взаємодії збережено у файлі
+`proto/auth.proto`.
+
+Реалізовано сервіс `auth.AuthService`.
+
+| RPC-метод | Призначення |
+|---|---|
+| ValidateToken | Перевірка JWT та отримання ідентифікатора і ролей |
+| GetUser | Перевірка існування користувача та отримання його даних |
+
+Обидва методи використовують синхронні Unary RPC.
+
+Для генерації Python-коду з Protobuf-контракту:
+
+```bash
+python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. proto/auth.proto
+```
+
+Згенеровані файли:
+
+- `auth_pb2.py` — класи Protobuf-повідомлень;
+- `auth_pb2_grpc.py` — gRPC Stub та серверні класи.
+
+Expense Service використовує синхронний
+gRPC-клієнт із таймаутом 5 секунд.
+
+Внутрішня адреса gRPC-сервера:
+
+`user-service:50051`
+
+Адреса для локального тестування:
+
+`127.0.0.1:50051`
+
+## Послідовність створення витрати
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant E as Expense Service
+    participant U as User Service
+    participant UD as User DB
+    participant ED as Expense DB
+
+    C->>E: POST /record + JWT
+    E->>U: ValidateToken + Metadata
+    U->>UD: Перевірка користувача та ролі
+    UD-->>U: Дані користувача
+    U-->>E: JWT valid, user_id, roles
+    E->>U: GetUser + Metadata
+    U->>UD: Отримання даних користувача
+    UD-->>U: Дані та валюта
+    U-->>E: exists, roles, default_currency_id
+    E->>ED: Перевірка ресурсів
+    E->>ED: Збереження витрати
+    ED-->>E: Створений запис
+    E-->>C: HTTP 201 Created
+```
+
+Якщо JWT некоректний, користувач не існує
+або не має необхідних прав, витрата не створюється.
+
+## Client Interceptor
+
+Реалізовано клас `AuthClientInterceptor`
+у файлі `expense_service/interceptors.py`.
+
+Interceptor автоматично додає JWT до Metadata
+кожного вихідного Unary RPC-запиту.
+
+Формат Metadata:
+
+```text
+authorization: Bearer <access_token>
+```
+
+Передавання токена реалізовано централізовано,
+без необхідності вручну додавати його
+у кожному виклику gRPC-клієнта.
+
+## Server Interceptor
+
+Реалізовано клас `RBACServerInterceptor`
+у файлі `user_service/interceptors.py`.
+
+Interceptor виконує:
+
+1. Отримання Metadata.
+2. Перевірку формату Bearer Token.
+3. Перевірку підпису та терміну дії JWT.
+4. Перевірку існування користувача.
+5. Отримання актуальної ролі з PostgreSQL.
+6. Перевірку дозволених ролей для RPC-методу.
+7. Передавання авторизованого контексту обробнику.
+
+Для збереження контексту окремого RPC-виклику
+використовується `ContextVar`.
+
+Після завершення обробки контекст очищується.
+
+### Політики доступу gRPC
+
+| RPC-метод | user | auditor | admin |
+|---|---|---|---|
+| ValidateToken | Дозволено | Дозволено | Дозволено |
+| GetUser | Власний профіль | Заборонено | Дозволено |
+
+### gRPC status-коди
+
+| Код | Назва | Призначення |
+|---|---|---|
+| 0 | OK | Успішне виконання |
+| 3 | INVALID_ARGUMENT | Некоректні параметри |
+| 7 | PERMISSION_DENIED | Недостатньо прав |
+| 14 | UNAVAILABLE | Сервіс недоступний |
+| 16 | UNAUTHENTICATED | Відсутній або некоректний JWT |
+
+## JWT та RBAC
+
+Збережено механізми безпеки лабораторної роботи №4:
+
+- хешування паролів Argon2id;
+- JWT-аутентифікацію;
+- перевірку підпису токена;
+- обмежений термін дії JWT;
+- рольову модель RBAC;
+- перевірку власника ресурсів.
+
+Термін дії Access Token становить 60 хвилин.
+
+### Ролі користувачів
+
+| Можливість | user | auditor | admin |
+|---|---|---|---|
+| Перегляд власного профілю | Так | Так | Так |
+| Перегляд списку користувачів | Ні | Так | Так |
+| Перегляд чужих витрат | Ні | Так | Так |
+| Створення власних витрат | Так | Ні | Так |
+| Створення витрат для інших користувачів | Ні | Ні | Так |
+| Керування ролями | Ні | Ні | Так |
+| Створення глобальних категорій | Ні | Ні | Так |
+
+Роль `auditor` має доступ до читання даних,
+але не може створювати витрати.
+
+## REST API
+
+### User Service
+
+Базова адреса: `http://127.0.0.1:8001`
+
+| Метод | Маршрут | Призначення |
+|---|---|---|
+| POST | /register | Реєстрація |
+| POST | /login | Авторизація |
+| GET | /users | Список користувачів |
+| POST | /user | Створення користувача адміністратором |
+| GET | /user/{id} | Отримання профілю |
+| DELETE | /user/{id} | Видалення користувача |
+| PATCH | /user/{id}/role | Зміна ролі |
+| PATCH | /user/{id}/currency | Зміна валюти за замовчуванням |
+| GET | /healthz/live | Liveness |
+| GET | /healthz/ready | Readiness |
+
+### Expense Service
+
+Базова адреса: `http://127.0.0.1:8000`
+
+| Метод | Маршрут | Призначення |
+|---|---|---|
+| GET | /currency | Список валют |
+| POST | /currency | Створення валюти |
+| GET | /currency/{id} | Отримання валюти |
+| GET | /category | Список категорій |
+| POST | /category | Створення персональної категорії |
+| POST | /category/global | Створення глобальної категорії |
+| DELETE | /category/{id} | Видалення категорії |
+| GET | /account | Список рахунків |
+| POST | /account | Створення рахунку |
+| GET | /account/{id} | Отримання рахунку |
+| DELETE | /account/{id} | Видалення рахунку |
+| POST | /record | Створення витрати |
+| GET | /record | Отримання та фільтрація витрат |
+| GET | /record/{id} | Отримання витрати |
+| DELETE | /record/{id} | Видалення витрати |
+| POST | /rpc | JSON-RPC 2.0 |
+| GET | /healthz/live | Liveness |
+| GET | /healthz/ready | Readiness |
+
+Підтримуються параметри фільтрації витрат:
+
+- `user_id`;
+- `category_id`;
+- `account_id`.
+
+## Внутрішня взаємодія для Currency
+
+Для отримання інформації про валюту User Service
+використовує внутрішній HTTP API Expense Service.
+
+Маршрути:
+
+- `GET /internal/currencies/default`;
+- `GET /internal/currencies/{id}`.
+
+Внутрішні запити захищено заголовком
+`X-Internal-Service-Token`.
+
+Значення секрету передається через змінну
+середовища `INTERNAL_SERVICE_TOKEN`.
+
+## Приклади REST-запитів
+
+Для захищених маршрутів використовується заголовок:
+
+```text
+Authorization: Bearer <access_token>
+```
+
+### Реєстрація користувача
+
+POST `http://127.0.0.1:8001/register`
+
+```json
+{
+  "name": "Test User",
+  "username": "test_user",
+  "password": "<test_password>"
+}
+```
+
+### Авторизація
+
+POST `http://127.0.0.1:8001/login`
+
+```json
+{
+  "username": "test_user",
+  "password": "<test_password>"
+}
+```
+
+У відповіді повертається JWT та профіль користувача.
+
+### Створення категорії
+
+POST `http://127.0.0.1:8000/category`
+
+```json
+{
+  "name": "Food"
+}
+```
+
+### Створення рахунку
+
+POST `http://127.0.0.1:8000/account`
+
+```json
+{
+  "name": "My Bank Account",
+  "currency_id": 1
+}
+```
+
+### Створення витрати
+
+POST `http://127.0.0.1:8000/record`
+
+```json
+{
+  "user_id": 2,
+  "category_id": 1,
+  "account_id": 1,
+  "amount": 250.00
+}
+```
+
+Очікувана відповідь: HTTP 201 Created.
+
+Ідентифікатори наведено для демонстрації.
+Під час тестування потрібно використовувати
+фактичні ID створених ресурсів.
+
+## JSON-RPC 2.0
+
+Expense Service підтримує JSON-RPC 2.0
+через єдину HTTP-точку входу:
+
+`POST http://127.0.0.1:8000/rpc`
+
+Реалізація міститься у файлі
+`expense_service/json_rpc.py`.
+
+### Доступні методи
+
+| Метод | Призначення |
+|---|---|
+| create_record | Створення витрати |
+| get_record | Отримання витрати за ID |
+| delete_record | Видалення витрати |
+
+REST API та JSON-RPC використовують спільну
+бізнес-логіку створення витрат.
+
+### Single Request
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "create_record",
+  "params": {
+    "user_id": 2,
+    "category_id": 1,
+    "amount": 150.0
+  },
+  "id": 1
+}
+```
+
+Приклад відповіді:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "result": {
+    "record_id": 7,
+    "status": "created"
+  },
+  "id": 1
+}
+```
+
+### Batch Request
+
+```json
+[
+  {
+    "jsonrpc": "2.0",
+    "method": "create_record",
+    "params": {
+      "user_id": 2,
+      "category_id": 1,
+      "amount": 100.0
+    },
+    "id": 1
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "create_record",
+    "params": {
+      "user_id": 2,
+      "category_id": 1,
+      "amount": 45.5
+    },
+    "id": 2
+  }
+]
+```
+
+Приклад відповіді:
+
+```json
+[
+  {
+    "jsonrpc": "2.0",
+    "result": {
+      "record_id": 8,
+      "status": "created"
+    },
+    "id": 1
+  },
+  {
+    "jsonrpc": "2.0",
+    "result": {
+      "record_id": 9,
+      "status": "created"
+    },
+    "id": 2
+  }
+]
+```
+
+Кожен елемент Batch Request обробляється окремо.
+
+Помилка одного запиту не перешкоджає виконанню
+інших коректних запитів із пакета.
+
+### Mixed Batch Request
+
+Під час тестування змішаного пакета виконано:
+
+- створення коректної витрати;
+- спробу створення витрати з від'ємною сумою;
+- виклик неіснуючого методу.
+
+Отримано один успішний результат і дві помилки.
+
+У PostgreSQL збережено лише коректну витрату.
+
+### JSON-RPC Error Codes
+
+| Код | Призначення |
+|---|---|
+| -32700 | Parse error |
+| -32600 | Invalid Request |
+| -32601 | Method not found |
+| -32602 | Invalid params |
+| -32603 | Internal error |
+| -32001 | Unauthorized |
+| -32003 | Forbidden |
+| -32004 | Resource not found |
+| -32005 | Service unavailable |
+
+Також підтримуються notifications — запити без `id`.
+Для пакета, що складається лише з notifications,
+відповідь не містить JSON-RPC result.
+
+## Запуск проєкту
+
+Для запуску необхідно встановити:
+
+- Git;
+- Python 3.12;
+- Docker Desktop із Docker Compose;
+- Bruno для ручного тестування API.
+
+Перейти до гілки лабораторної роботи:
+
+```powershell
+git switch lab5
+```
+
+Створити файл локальної конфігурації,
+якщо він ще не існує:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Відкрити `.env` та встановити унікальні секрети:
+
+- `JWT_SECRET_KEY`;
+- `INTERNAL_SERVICE_TOKEN`.
+
+Для генерації випадкового секрету:
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Для кожної змінної потрібно згенерувати окреме значення.
+
+Файл `.env` не додається до Git.
+
+Перевірити конфігурацію:
+
+```powershell
+docker compose config --quiet
+```
+
+Зібрати та запустити мікросервіси:
+
+```powershell
+docker compose up -d --build --wait --wait-timeout 180
+```
+
+Перевірити стан контейнерів:
+
+```powershell
+docker compose ps
+```
+
+Усі чотири контейнери повинні мати статус `healthy`.
+
+## Створення адміністратора
+
+Після запуску обох мікросервісів виконати:
+
+```powershell
+docker compose exec user-service python -m flask --app app create-admin
+```
+
+Ввести ім'я адміністратора, username,
+пароль та підтвердження пароля.
+
+Пароль зберігається у PostgreSQL у вигляді хешу.
+
+Для створення аудитора потрібно зареєструвати
+звичайного користувача, авторизуватися адміністратором
+і виконати PATCH `/user/{id}/role`:
+
+```json
+{
+  "role": "auditor"
+}
+```
+
+Після зміни ролі необхідно отримати актуальний JWT.
+
+## Healthcheck API
+
+User Service:
+
+```powershell
+curl.exe -i http://127.0.0.1:8001/healthz/live
+```
+
+```powershell
+curl.exe -i http://127.0.0.1:8001/healthz/ready
+```
+
+Expense Service:
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/healthz/live
+```
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/healthz/ready
+```
+
+Усі чотири Healthcheck-маршрути
+успішно перевірено автоматизованими тестами.
+
+## Bruno OpenCollection
+
+Колекцію адаптовано до мікросервісної архітектури.
+
+Збережено 42 REST-запити попередньої лабораторної
+та додано 3 JSON-RPC і 5 gRPC-запитів.
+
+Загальна кількість запитів: 50.
+
+### Налаштування
+
+1. Запустити Docker Compose.
+2. Відкрити директорію `bruno_collection` у Bruno.
+3. Вибрати середовище `Local`.
+4. Встановити фактичні ідентифікатори ресурсів.
+5. Додати паролі через вкладку Secrets.
+6. Виконати Login User, Login Admin та Login Auditor.
+
+JWT автоматично зберігаються як runtime-змінні
+за допомогою `bru.setVar()`.
+
+Паролі та JWT не зберігаються у Git-репозиторії.
+
+Для gRPC використовується локальний контракт:
+
+`bruno_collection/proto/auth.proto`
+
+Адреса gRPC-сервера:
+
+`127.0.0.1:50051`
+
+### Нові запити Bruno
+
+| Запит | Очікуваний результат |
+|---|---|
+| JSON-RPC Single Request | Один успішний result |
+| JSON-RPC Batch Request | Два успішні results |
+| JSON-RPC Mixed Batch Request | Один result і дві errors |
+| gRPC Validate Token | 0 OK |
+| gRPC Get User | 0 OK |
+| gRPC Get User as Admin | 0 OK |
+| gRPC Get User as Auditor | 7 PERMISSION_DENIED |
+| gRPC Validate Token Without Metadata | 16 UNAUTHENTICATED |
+
+Усі вісім нових запитів успішно протестовано
+у графічному застосунку Bruno.
+
+Колекція містить DELETE-запити.
+Не слід запускати всю колекцію через Run All
+на базі з важливими даними.
+
+## Автоматизоване тестування
+
+Інтеграційні тести розміщено
+в директорії `integration_tests`.
+
+Тести виконують реальні REST, JSON-RPC та gRPC-запити
+до запущених Docker-мікросервісів.
+
+Вони не використовують mock-заміни
+для основної міжсервісної взаємодії.
+
+### Підготовка середовища
+
+```powershell
+py -3.12 -m venv .venv
+```
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+Перед запуском тестів необхідно запустити контейнери
+та створити тестового адміністратора.
+
+Налаштувати змінні PowerShell:
+
+```powershell
+$env:TEST_ADMIN_USERNAME = "admin"
+```
+
+```powershell
+$env:TEST_ADMIN_PASSWORD = Read-Host "Test administrator password"
+```
+
+Запуск тестів:
+
+```powershell
+python -m pytest -v
+```
+
+### Результати тестування
+
+| Група | Кількість | Результат |
+|---|---:|---|
+| Healthcheck | 4 | Passed |
+| JWT та авторизація | 7 | Passed |
+| gRPC та Interceptors | 5 | Passed |
+| REST API витрат | 6 | Passed |
+| API рахунків | 5 | Passed |
+| JSON-RPC | 8 | Passed |
+| RBAC | 8 | Passed |
+| **Усього** | **43** | **Passed** |
+
+Результат фінального локального запуску:
+
+```text
+43 passed in 1.91s
+```
+
+Тести створюють окремих користувачів
+з випадковими username та власні ресурси.
+
+Частина тестових користувачів може залишатися
+у локальній базі після завершення тестування.
+У CI використовуються тимчасові бази даних.
+
+## Перевірка програмного коду
+
+```powershell
+ruff check user_service expense_service integration_tests proto
+```
+
+Результат:
+
+```text
+All checks passed!
+```
+
+Перевірка залежностей:
+
+```powershell
+python -m pip check
+```
+
+Результат:
+
+```text
+No broken requirements found.
+```
+
+## GitHub Actions CI
+
+Workflow збережено у файлі:
+
+`.github/workflows/ci.yml`
+
+Налаштовано такі етапи:
+
+1. Checkout репозиторію.
+2. Встановлення Python 3.12.
+3. Генерування тимчасових секретів.
+4. Встановлення залежностей.
+5. Перевірка Python-залежностей.
+6. Перевірка Ruff.
+7. Валідація Docker Compose.
+8. Збірка образів мікросервісів.
+9. Запуск двох PostgreSQL та двох мікросервісів.
+10. Перевірка Healthcheck.
+11. Перевірка міграцій обох баз.
+12. Створення тестового адміністратора.
+13. Запуск 43 інтеграційних тестів.
+14. Формування та публікація JUnit XML.
+15. Перегляд логів у разі помилки.
+16. Очищення тимчасових контейнерів і баз даних CI.
+
+Конфігурацію підготовлено для автоматичного запуску
+під час push та pull request.
+
+Результат виконання workflow на GitHub потрібно
+перевірити після публікації гілки.
+
+## Персистентність даних
+
+Для кожної PostgreSQL використовується
+власний іменований Docker Volume.
+
+Дані зберігаються під час перебудови
+та повторного створення контейнерів.
+
+Перегляд логів:
+
+```powershell
+docker compose logs user-service
+```
+
+```powershell
+docker compose logs expense-service
+```
+
+Зупинка системи зі збереженням даних:
+
+```powershell
+docker compose down
+```
+
+Не слід використовувати параметр `-v`
+для звичайної зупинки, оскільки він видаляє бази даних.
+
+## Обмеження навчальної реалізації
+
+- gRPC використовується без TLS у локальному середовищі.
+- HTTP API запускається через Flask development server.
+- Міжсервісна взаємодія є синхронною.
+- Batch Request не є єдиною атомарною транзакцією.
+- Старі дані моноліту не мігруються автоматично
+  до нових ізольованих баз.
+- Видалення користувача не виконує автоматичне
+  каскадне видалення його ресурсів в іншій базі даних.
+- Повне очищення всіх локальних тестових користувачів
+  не автоматизовано.
+
+Для production-середовища необхідно додатково
+налаштувати TLS, production WSGI-сервер,
+керування секретами та механізми узгодженості
+даних між мікросервісами.
+
+## Відповідність критеріям лабораторної роботи
+
+| Критерій | Максимальний бал | Реалізація |
+|---|---:|---|
+| Мікросервісна декомпозиція та ізоляція БД | 25 | Реалізовано |
+| gRPC та Protocol Buffers | 25 | Реалізовано |
+| gRPC Interceptors та RBAC | 20 | Реалізовано |
+| JSON-RPC Single та Batch | 20 | Реалізовано |
+| Bruno OpenCollection YAML | 10 | Реалізовано |
+| **Усього** | **100** | |
+
+Таблиця відображає відповідність реалізованих компонентів
+критеріям завдання, а не виставлену викладачем оцінку.
+
+## Результат лабораторної роботи №5
+
+У результаті виконання лабораторної роботи
+я здійснила декомпозицію монолітного застосунку
+Expense Tracker API на User Service та Expense Service.
+
+Для кожного мікросервісу реалізовано власну
+ізольовану базу PostgreSQL, окремі ORM-моделі,
+міграції та Docker-конфігурацію.
+
+Реалізовано синхронну міжсервісну взаємодію через
+gRPC із використанням Protocol Buffers та HTTP/2.
+
+Передавання JWT реалізовано через Client Interceptor,
+а централізовану перевірку JWT та прав доступу —
+через RBAC Server Interceptor.
+
+Expense Service підтримує REST API та JSON-RPC 2.0,
+включаючи одиночні, пакетні та змішані запити.
+
+Колекцію Bruno OpenCollection розширено до 50 запитів.
+Перевірено позитивні та негативні сценарії
+JSON-RPC і gRPC.
+
+Створено 43 автоматизовані інтеграційні тести,
+які успішно пройшли локальну перевірку.
+
+Налаштовано GitHub Actions для автоматизованої
+збірки, запуску та тестування мікросервісної системи.
+
+Застарілий монолітний код видалено,
+програмні залежності оптимізовано,
+перевірки Ruff та Pytest пройдено успішно.
