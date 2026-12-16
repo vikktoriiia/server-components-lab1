@@ -2,9 +2,9 @@ name: Continuous Integration
 
 on:
   push:
-    branches: ["main", "master", "lab2", "lab3", "lab4", "lab5"]
+    branches: ["main", "master", "lab2", "lab3", "lab4", "lab5", "lab6"]
   pull_request:
-    branches: ["main", "master", "lab2", "lab3", "lab4", "lab5"]
+    branches: ["main", "master", "lab2", "lab3", "lab4", "lab5", "lab6"]
 
 permissions:
   contents: read
@@ -12,12 +12,17 @@ permissions:
 jobs:
   lint-build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     env:
       TEST_USER_SERVICE_URL: http://127.0.0.1:8001
       TEST_EXPENSE_SERVICE_URL: http://127.0.0.1:8000
       TEST_GRPC_URL: 127.0.0.1:50051
       TEST_ADMIN_USERNAME: admin
+      TEST_COLLECTOR_URL: http://127.0.0.1:13133
+      TEST_JAEGER_URL: http://127.0.0.1:16686
+      TEST_PROMETHEUS_URL: http://127.0.0.1:9090
+      TEST_GRAFANA_URL: http://127.0.0.1:3000
 
     steps:
       - name: Checkout repository
@@ -56,15 +61,52 @@ jobs:
         run: python -m pip check
 
       - name: Run Ruff linter
-        run: ruff check user_service expense_service integration_tests
+        run: ruff check .
 
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 
+      - name: Validate OpenTelemetry Collector configuration
+        run: |
+          docker compose run --rm --no-deps otel-collector \
+            validate --config=/etc/otelcol-contrib/config.yaml
+
+      - name: Validate Prometheus configuration
+        run: |
+          docker compose run --rm --no-deps \
+            --entrypoint /bin/promtool prometheus \
+            check config /etc/prometheus/prometheus.yml
+
+      - name: Validate Grafana dashboard JSON
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path(
+              "monitoring/grafana/dashboards/expense_dashboard.json"
+          )
+
+          dashboard = json.loads(
+              path.read_text(encoding="utf-8")
+          )
+
+          assert dashboard["id"] is None
+          assert dashboard["uid"] == "expense-observability"
+          assert len(dashboard["panels"]) == 12
+
+          assert all(
+              panel["datasource"]["uid"] == "prometheus"
+              for panel in dashboard["panels"]
+          )
+
+          print("Grafana dashboard validation passed")
+          PY
+
       - name: Build microservice images
         run: docker compose build
 
-      - name: Start microservices and databases
+      - name: Start full observability stack
         run: docker compose up -d --wait --wait-timeout 180
 
       - name: Check container status
@@ -79,6 +121,75 @@ jobs:
         run: |
           curl --fail --show-error http://127.0.0.1:8000/healthz/live
           curl --fail --show-error http://127.0.0.1:8000/healthz/ready
+
+      - name: Check OpenTelemetry Collector health
+        run: |
+          curl --fail --show-error \
+            --retry 15 --retry-all-errors --retry-delay 2 \
+            http://127.0.0.1:13133/
+
+      - name: Check Jaeger availability
+        run: |
+          curl --fail --show-error \
+            --retry 15 --retry-all-errors --retry-delay 2 \
+            http://127.0.0.1:16686/api/services
+
+      - name: Check Prometheus readiness
+        run: |
+          curl --fail --show-error \
+            --retry 15 --retry-all-errors --retry-delay 2 \
+            http://127.0.0.1:9090/-/ready
+
+      - name: Check Grafana health
+        run: |
+          curl --fail --show-error \
+            --retry 15 --retry-all-errors --retry-delay 2 \
+            http://127.0.0.1:3000/api/health
+
+      - name: Verify automatic Grafana dashboard provisioning
+        run: |
+          python - <<'PY'
+          import base64
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          credentials = base64.b64encode(
+              b"admin:admin"
+          ).decode("ascii")
+
+          request = urllib.request.Request(
+              "http://127.0.0.1:3000/api/dashboards/uid/"
+              "expense-observability",
+              headers={
+                  "Authorization": f"Basic {credentials}"
+              },
+          )
+
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen(
+                      request,
+                      timeout=5,
+                  ) as response:
+                      result = json.loads(response.read())
+
+                  assert result["meta"]["provisioned"] is True
+                  assert result["dashboard"]["uid"] == (
+                      "expense-observability"
+                  )
+                  assert len(result["dashboard"]["panels"]) == 12
+
+                  print("Grafana dashboard provisioning verified")
+                  break
+
+              except (urllib.error.URLError, TimeoutError):
+                  if attempt == 29:
+                      raise
+
+                  time.sleep(2)
+          PY
 
       - name: Check User Service database migrations
         run: |
@@ -100,9 +211,10 @@ jobs:
           docker compose exec -T user-service \
             python -m flask --app app create-admin
 
-      - name: Run integration tests
+      - name: Run integration and observability tests
         run: |
           python -m pytest integration_tests -v \
+            --tb=short \
             --junitxml=test-results.xml
 
       - name: Upload test results
@@ -115,8 +227,8 @@ jobs:
 
       - name: Show Docker Compose logs on failure
         if: failure()
-        run: docker compose logs
+        run: docker compose logs --no-color
 
-      - name: Stop containers and remove CI databases
+      - name: Stop containers and remove CI volumes
         if: always()
         run: docker compose down -v
