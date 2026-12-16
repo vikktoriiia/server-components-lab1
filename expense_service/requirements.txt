@@ -10,7 +10,7 @@ Mako==1.4.3
 MarkupSafe==3.0.4
 marshmallow==4.4.0
 psycopg[binary]==3.3.10
-SQLAlchemy==2.1.10
+SQLAlchemy[asyncio]==2.1.10
 typing_extensions==4.16.0
 tzdata==2026.6
 Werkzeug==3.1.9
