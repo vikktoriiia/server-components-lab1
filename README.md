@@ -1,8 +1,9 @@
 # Технології розроблення серверних компонентів
 
-> Актуальна реалізація гілки `lab5` описана в розділі
-> «Лабораторна робота №5» наприкінці цього документа.
-> Матеріали лабораторних робіт №2–4 збережено для
+> Актуальна реалізація гілки `lab6` описана в розділі
+> [«Лабораторна робота №6»](#лабораторна-робота-6)
+> наприкінці цього документа.
+> Матеріали лабораторних робіт №2–5 збережено для
 > історії розвитку проєкту.
 
 ## Загальна інформація
@@ -2952,3 +2953,879 @@ JSON-RPC і gRPC.
 Застарілий монолітний код видалено,
 програмні залежності оптимізовано,
 перевірки Ruff та Pytest пройдено успішно.
+
+---
+
+# Лабораторна робота №6
+
+## Загальна інформація
+
+Національний технічний університет України
+«Київський політехнічний інститут імені Ігоря Сікорського».
+
+Дисципліна: Технології розроблення серверних компонентів.
+
+Тема: Забезпечення спостережуваності (Observability)
+мікросервісної архітектури за допомогою OpenTelemetry,
+Jaeger, Prometheus та Grafana.
+
+Виконала: студентка групи ІО-41 Усенко Вікторія.
+
+Гілка репозиторію: `lab6`.
+
+## Мета роботи
+
+Реалізувати комплексну систему спостережуваності
+мікросервісного застосунку Expense Tracker.
+
+Забезпечити наскрізне трасування HTTP та gRPC-запитів,
+збирання технічних і бізнес-метрик, структуроване
+логування та автоматизовану візуалізацію телеметрії.
+
+## Використані технології
+
+| Технологія | Призначення |
+|---|---|
+| Python 3.12 | Мова програмування |
+| Flask | HTTP API |
+| SQLAlchemy | ORM |
+| PostgreSQL 16 | Ізольовані бази даних |
+| gRPC | Міжсервісна взаємодія |
+| Protocol Buffers | Контракти gRPC |
+| OpenTelemetry SDK 1.46.1 | Генерація телеметрії |
+| OpenTelemetry Instrumentation 0.67b1 | Інструментація |
+| W3C Trace Context | Передавання контексту |
+| OTLP | Експорт телеметрії |
+| OpenTelemetry Collector 0.123.0 | Маршрутизація телеметрії |
+| Jaeger 1.67.0 | Розподілене трасування |
+| Prometheus 3.2.1 | Збирання метрик |
+| Grafana 11.6.0 | Візуалізація метрик |
+| JSON Logging | Структуроване логування |
+| Docker Compose | Оркестрація контейнерів |
+| Pytest | Інтеграційне тестування |
+| Ruff | Статичний аналіз коду |
+| GitHub Actions | Continuous Integration |
+
+## Архітектура системи
+
+Збережено мікросервісну архітектуру лабораторної роботи №5.
+
+User Service та Expense Service використовують окремі
+бази даних PostgreSQL.
+
+Обидва мікросервіси генерують телеметрію за допомогою
+OpenTelemetry SDK.
+
+```mermaid
+flowchart LR
+    Client["HTTP Client / Bruno"]
+
+    subgraph Application["Application services"]
+        User["User Service"]
+        Expense["Expense Service"]
+        UserDB[("User PostgreSQL")]
+        ExpenseDB[("Expense PostgreSQL")]
+
+        User --> UserDB
+        Expense --> ExpenseDB
+        Expense -->|"gRPC + W3C Trace Context"| User
+        User -->|"Internal HTTP Currency API"| Expense
+    end
+
+    subgraph Monitoring["Observability stack"]
+        Collector["OpenTelemetry Collector"]
+        Jaeger["Jaeger"]
+        Prometheus["Prometheus"]
+        Grafana["Grafana"]
+
+        Collector -->|"OTLP traces"| Jaeger
+        Prometheus -->|"Scrape metrics"| Collector
+        Grafana -->|"PromQL"| Prometheus
+        Grafana -->|"Trace queries"| Jaeger
+    end
+
+    Client -->|"REST"| User
+    Client -->|"REST / JSON-RPC"| Expense
+
+    User -->|"OTLP traces and metrics"| Collector
+    Expense -->|"OTLP traces and metrics"| Collector
+
+    User -->|"JSON logs"| Logs["Docker stdout"]
+    Expense -->|"JSON logs"| Logs
+```
+
+## Компоненти Docker Compose
+
+| Контейнер | Призначення |
+|---|---|
+| user-service | Користувачі, JWT, RBAC, gRPC |
+| expense-service | Витрати, категорії, рахунки, валюти |
+| user-db | База даних User Service |
+| expense-db | База даних Expense Service |
+| otel-collector | Приймання телеметрії |
+| jaeger | Distributed Tracing |
+| prometheus | Time-series metrics |
+| grafana | Observability Dashboard |
+
+Загалом система складається з восьми контейнерів.
+
+## Порти та інтерфейси
+
+| Компонент | Локальна адреса |
+|---|---|
+| User Service HTTP | http://127.0.0.1:8001 |
+| Expense Service HTTP | http://127.0.0.1:8000 |
+| User Service gRPC | 127.0.0.1:50051 |
+| User PostgreSQL | 127.0.0.1:5434 |
+| Expense PostgreSQL | 127.0.0.1:5433 |
+| Collector OTLP gRPC | 127.0.0.1:4317 |
+| Collector OTLP HTTP | http://127.0.0.1:4318 |
+| Collector metrics | http://127.0.0.1:8889/metrics |
+| Collector health | http://127.0.0.1:13133 |
+| Jaeger UI | http://127.0.0.1:16686 |
+| Prometheus UI | http://127.0.0.1:9090 |
+| Grafana UI | http://127.0.0.1:3000 |
+
+## Структура нових компонентів
+
+```text
+user_service/
+    telemetry.py
+    app_metrics.py
+
+expense_service/
+    telemetry.py
+    app_metrics.py
+    business_metrics.py
+
+monitoring/
+    otel-collector/
+        otel-collector-config.yaml
+    prometheus/
+        prometheus.yml
+    grafana/
+        generate_dashboard.py
+        dashboards/
+            expense_dashboard.json
+        provisioning/
+            dashboards/
+            datasources/
+
+integration_tests/
+    test_observability.py
+
+.github/
+    workflows/
+        ci.yml
+```
+
+Файли telemetry.py відповідають за налаштування
+OpenTelemetry SDK та структурованого логування.
+
+Файли app_metrics.py реалізують технічні HTTP-метрики.
+
+Файл business_metrics.py реалізує бізнес-метрики.
+
+Каталог monitoring містить конфігурації систем моніторингу.
+
+## 1. Distributed Tracing
+
+Для обох мікросервісів налаштовано:
+
+- TracerProvider;
+- MeterProvider;
+- Resource;
+- BatchSpanProcessor;
+- OTLP Span Exporter;
+- OTLP Metric Exporter;
+- PeriodicExportingMetricReader;
+- TraceContextTextMapPropagator.
+
+Ідентифікація мікросервісів здійснюється через service.name.
+
+Автоматично інструментовано Flask, SQLAlchemy та gRPC.
+У User Service також інструментовано urllib.
+
+### W3C Trace Context
+
+Для передавання контексту трасування використовується
+стандарт W3C Trace Context.
+
+Формат заголовка traceparent:
+
+```text
+version-trace_id-parent_span_id-trace_flags
+```
+
+Trace ID має довжину 128 біт, Span ID — 64 біти.
+
+OpenTelemetry автоматично передає контекст через gRPC metadata.
+
+JWT використовується для автентифікації та авторизації,
+а Trace Context — для кореляції розподілених операцій.
+
+### Наскрізне трасування створення витрати
+
+1. Expense Service отримує POST /record.
+2. Expense Service викликає gRPC ValidateToken.
+3. User Service перевіряє токен.
+4. Expense Service починає бізнес-операцію.
+5. Expense Service викликає gRPC GetUser.
+6. User Service отримує інформацію з PostgreSQL.
+7. Expense Service зберігає витрату у власній БД.
+8. Expense Service повертає HTTP-відповідь.
+
+Усі пов'язані Span належать до одного Trace.
+
+Для бізнес-операції створено окремий Span:
+
+`expense.create_record`.
+
+Атрибути:
+
+- expense.currency;
+- expense.created.
+
+### Перевірка Jaeger
+
+1. Відкрити http://127.0.0.1:16686.
+2. Вибрати Service: expense-service.
+3. Вибрати Operation: POST /record.
+4. Встановити Lookback: Last Hour.
+5. Натиснути Find Traces.
+6. Відкрити знайдене трасування.
+
+Під час локальної перевірки отримано наскрізне
+трасування з двома мікросервісами та 18 Span.
+
+Підтверджено наявність HTTP, gRPC, SQL та бізнес-операцій
+в одному розподіленому трасуванні.
+
+Кількість Span залежить від конкретного запиту.
+
+## 2. OpenTelemetry Collector
+
+Конфігурація:
+
+`monitoring/otel-collector/otel-collector-config.yaml`.
+
+Receivers:
+
+- OTLP gRPC — порт 4317;
+- OTLP HTTP — порт 4318.
+
+Processors:
+
+- Batch Processor.
+
+Exporters:
+
+- otlp/jaeger;
+- prometheus.
+
+Налаштовано два pipelines:
+
+```text
+Traces:
+OTLP Receiver -> Batch Processor -> Jaeger
+
+Metrics:
+OTLP Receiver -> Batch Processor -> Prometheus Exporter
+```
+
+Для перевірки доступності Collector використовується
+health_check extension.
+
+## 3. Технічні метрики
+
+| Метрика OpenTelemetry | Тип | Опис |
+|---|---|---|
+| app_http_requests | Counter | Кількість HTTP-запитів |
+| app_http_errors | Counter | Кількість HTTP-відповідей зі статусом від 400 |
+| app_http_request_duration | Histogram | Тривалість HTTP-запитів у секундах |
+
+Метрики записуються через Flask before_request
+та after_request.
+
+Для вимірювання тривалості використовується perf_counter.
+
+Атрибути:
+
+- service;
+- method;
+- route;
+- status_code.
+
+Використання шаблонів маршрутів зменшує кардинальність
+часових рядів.
+
+Healthcheck-запити виключено з кастомних HTTP-метрик.
+
+### Межі Histogram
+
+Для точнішого вимірювання HTTP latency налаштовано
+власні межі Histogram у секундах:
+
+```text
+0.001, 0.0025, 0.005, 0.01, 0.025,
+0.05, 0.075, 0.1, 0.25, 0.5, 0.75,
+1.0, 2.5, 5.0, 10.0
+```
+
+Межі дозволяють оцінювати затримки коротких
+HTTP-запитів та розраховувати P95.
+
+## 4. Бізнес-метрики
+
+| Метрика OpenTelemetry | Тип | Опис |
+|---|---|---|
+| expense_records_created | Counter | Кількість успішно створених витрат |
+| expense_record_amount | Histogram | Розподіл сум створених витрат |
+
+Для бізнес-метрик використовується атрибут currency.
+
+Метрики записуються після успішного збереження
+витрати у PostgreSQL.
+
+Підтримуються REST та JSON-RPC.
+
+Counter вимірює кількість успішних операцій створення,
+а не поточну кількість записів у базі даних.
+
+Видалення витрати не зменшує накопичувальний Counter.
+
+## 5. Prometheus
+
+Конфігурація:
+
+`monitoring/prometheus/prometheus.yml`.
+
+Інтервал збирання метрик становить 5 секунд.
+
+Налаштовано два scrape targets:
+
+- prometheus:9090;
+- otel-collector:8889.
+
+### Метрики Prometheus
+
+| Назва | Тип |
+|---|---|
+| app_http_requests_total | Counter |
+| app_http_errors_total | Counter |
+| app_http_request_duration_seconds_bucket | Histogram bucket |
+| app_http_request_duration_seconds_count | Histogram count |
+| app_http_request_duration_seconds_sum | Histogram sum |
+| expense_records_created_total | Counter |
+| expense_record_amount_bucket | Histogram bucket |
+| expense_record_amount_count | Histogram count |
+| expense_record_amount_sum | Histogram sum |
+
+### Приклади PromQL
+
+Кількість HTTP-запитів за сервісами:
+
+```promql
+sum by (service) (app_http_requests_total)
+```
+
+Кількість HTTP-помилок:
+
+```promql
+sum by (service) (app_http_errors_total)
+```
+
+Швидкість HTTP-запитів:
+
+```promql
+sum by (service) (rate(app_http_requests_total[1m]))
+```
+
+Середня тривалість HTTP-запитів:
+
+```promql
+sum by (service) (app_http_request_duration_seconds_sum)
+/
+sum by (service) (app_http_request_duration_seconds_count)
+```
+
+95-й перцентиль:
+
+```promql
+histogram_quantile(
+    0.95,
+    sum by (service, le) (
+        rate(app_http_request_duration_seconds_bucket[5m])
+    )
+)
+```
+
+Кількість створених витрат за валютами:
+
+```promql
+sum by (currency) (expense_records_created_total)
+```
+
+Середня сума витрат:
+
+```promql
+sum by (currency) (expense_record_amount_sum)
+/
+sum by (currency) (expense_record_amount_count)
+```
+
+Перевірка scrape targets:
+
+http://127.0.0.1:9090/targets
+
+Під час локального тестування обидва targets
+мали статус UP.
+
+## 6. Grafana Dashboard
+
+Назва: Expense Tracker - Observability.
+
+UID: expense-observability.
+
+Створено 12 панелей.
+
+| № | Панель | Тип |
+|---:|---|---|
+| 1 | Monitoring Targets UP | Stat |
+| 2 | Total HTTP Requests | Stat |
+| 3 | Total HTTP Errors | Stat |
+| 4 | Created Expense Records | Stat |
+| 5 | HTTP Request Rate | Time series |
+| 6 | HTTP Error Rate | Time series |
+| 7 | Average HTTP Latency | Time series |
+| 8 | P95 HTTP Latency | Time series |
+| 9 | Requests by HTTP Status | Bar gauge |
+| 10 | Created Records by Currency | Time series |
+| 11 | Recorded Expense Amount by Currency | Time series |
+| 12 | Average Expense Amount by Currency | Bar gauge |
+
+### Data Sources
+
+| Назва | UID | Внутрішня адреса |
+|---|---|---|
+| Prometheus | prometheus | http://prometheus:9090 |
+| Jaeger | jaeger | http://jaeger:16686 |
+
+### Експорт Dashboard
+
+Початкову конфігурацію створено через generate_dashboard.py.
+
+Після перевірки в Grafana дашборд експортовано
+через Export dashboard JSON.
+
+Експортований файл:
+
+`monitoring/grafana/dashboards/expense_dashboard.json`.
+
+Внутрішній числовий ID встановлено в null.
+
+Постійний UID та UID джерел даних збережено.
+
+Повторний запуск генератора може перезаписати
+експортований JSON початковою конфігурацією.
+
+### Dashboard Provisioning
+
+Docker Compose монтує конфігурації Data Sources,
+Dashboard Provider та каталог із Dashboard JSON
+у режимі read-only.
+
+Під час запуску Grafana автоматично налаштовує
+джерела даних та імпортує дашборд.
+
+Ручний імпорт не потрібний.
+
+Автоматичний Provisioning підтверджено локально.
+
+Адреса дашборду:
+
+http://127.0.0.1:3000/d/expense-observability
+
+Під час локального тестування підтверджено
+працездатність усіх 12 панелей.
+
+## 7. Структуроване JSON-логування
+
+Для обох мікросервісів реалізовано JSON Formatter
+та фільтр контексту OpenTelemetry.
+
+| Поле | Призначення |
+|---|---|
+| timestamp | Час події в UTC |
+| level | Рівень логування |
+| service | Назва мікросервісу |
+| logger | Назва логера |
+| message | Повідомлення |
+| trace_id | Ідентифікатор Trace |
+| span_id | Ідентифікатор Span |
+
+За наявності винятку може додаватися поле exception.
+
+Ілюстративний приклад:
+
+```json
+{
+  "timestamp": "2026-12-16T14:00:00+00:00",
+  "level": "INFO",
+  "service": "expense-service",
+  "logger": "services",
+  "message": "Expense record created",
+  "trace_id": "1234567890abcdef1234567890abcdef",
+  "span_id": "1234567890abcdef"
+}
+```
+
+Trace ID та Span ID отримуються з активного Span.
+
+За відсутності активного Span ідентифікатори
+мають нульові значення.
+
+JWT, паролі та тіла запитів навмисно не записуються
+до прикладних логів.
+
+### Перегляд логів
+
+```powershell
+docker compose logs --no-color expense-service
+```
+
+```powershell
+docker compose logs --no-color user-service
+```
+
+Пошук за Trace ID, скопійованим із Jaeger:
+
+```powershell
+$traceId = "YOUR_TRACE_ID"
+docker compose logs --no-color user-service expense-service |
+    Select-String -SimpleMatch $traceId
+```
+
+Кореляцію JSON-логів двох мікросервісів
+підтверджено практично та автоматизованим тестом.
+
+## 8. Налаштування та запуск
+
+Необхідні Python 3.12, Docker Desktop,
+Docker Compose та Git.
+
+Отримання проєкту:
+
+```powershell
+git clone -b lab6 https://github.com/vikktoriiia/server-components-lab1.git
+```
+
+```powershell
+cd server-components-lab1
+```
+
+Створення віртуального середовища:
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Встановлення залежностей:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+Для локального запуску необхідно налаштувати
+JWT_SECRET_KEY та INTERNAL_SERVICE_TOKEN у файлі .env.
+
+Створення секретів для нової інсталяції без перезапису
+наявного файлу:
+
+```powershell
+python -c "import secrets; from pathlib import Path; p=Path('.env'); p.exists() or p.write_text('JWT_SECRET_KEY='+secrets.token_hex(32)+chr(10)+'INTERNAL_SERVICE_TOKEN='+secrets.token_hex(32)+chr(10),encoding='utf-8')"
+```
+
+Файл .env не додається до Git.
+
+Перевірка Docker Compose:
+
+```powershell
+docker compose config --quiet
+```
+
+Запуск усіх компонентів:
+
+```powershell
+docker compose up -d --build --wait --wait-timeout 180
+```
+
+Перевірка контейнерів:
+
+```powershell
+docker compose ps
+```
+
+### Параметри OpenTelemetry
+
+| Змінна | Значення |
+|---|---|
+| OTEL_ENABLED | true |
+| OTEL_SERVICE_NAME | Назва сервісу |
+| OTEL_EXPORTER_OTLP_ENDPOINT | http://otel-collector:4317 |
+| OTEL_EXPORTER_OTLP_PROTOCOL | grpc |
+| OTEL_EXPORTER_OTLP_INSECURE | true |
+| OTEL_PROPAGATORS | tracecontext |
+| LOG_LEVEL | INFO |
+
+Метрики експортуються з інтервалом 5 секунд.
+
+### Перший вхід у Grafana
+
+Відкрити http://127.0.0.1:3000.
+
+Для нової локальної інсталяції стандартні облікові
+дані Grafana — admin/admin.
+
+Після першого входу необхідно змінити пароль.
+
+У меню Dashboards відкрити папку Expense Tracker
+та дашборд Expense Tracker - Observability.
+
+## 9. Автоматизоване тестування
+
+Збережено 43 інтеграційні тести лабораторної №5.
+
+Додано 12 тестів Observability.
+
+| Тест | Призначення |
+|---|---|
+| test_collector_availability | Доступність Collector |
+| test_jaeger_availability | Доступність Jaeger |
+| test_prometheus_availability | Готовність Prometheus |
+| test_grafana_availability | Доступність Grafana |
+| test_prometheus_targets | Статус scrape targets |
+| test_http_request_counter | Збільшення HTTP Counter |
+| test_http_duration_histogram | Наявність HTTP Histogram |
+| test_business_counter | Збільшення бізнес-лічильника |
+| test_business_histogram | Збирання сум витрат |
+| test_distributed_tracing | Спільний Trace ID двох сервісів |
+| test_json_log_correlation | Кореляція JSON-логів |
+| test_dashboard_configuration | Структура Dashboard JSON |
+
+Тест distributed tracing генерує унікальний Trace ID,
+передає його через traceparent та шукає відповідне
+трасування через Jaeger API.
+
+Тест кореляції логів перевіряє наявність цього
+Trace ID у журналах обох сервісів.
+
+Асинхронний експорт телеметрії враховано
+через повторні перевірки із тайм-аутом.
+
+### Підготовка тестового адміністратора
+
+Для чистої інсталяції необхідно створити адміністратора:
+
+```powershell
+docker compose exec user-service python -m flask --app app create-admin
+```
+
+Налаштувати змінні TEST_ADMIN_USERNAME
+та TEST_ADMIN_PASSWORD відповідно до створеного
+адміністратора.
+
+Пароль не зберігається в репозиторії.
+
+### Запуск тестів
+
+```powershell
+ruff check .
+```
+
+```powershell
+python -m pytest integration_tests/test_observability.py -v
+```
+
+```powershell
+python -m pytest -v --tb=short
+```
+
+### Результати локального тестування
+
+| Показник | Результат |
+|---|---:|
+| Попередні інтеграційні тести | 43/43 |
+| Observability-тести | 12/12 |
+| Загальна кількість тестів | 55 |
+| Успішні тести | 55 |
+| Провалені тести | 0 |
+| Успішність | 100% |
+| Час повного тестування | 16.67 с |
+| Ruff | All checks passed |
+
+Час тестування залежить від середовища та інтервалів
+експорту телеметрії.
+
+## 10. GitHub Actions
+
+Конфігурація:
+
+`.github/workflows/ci.yml`.
+
+Workflow підтримує push та pull request
+для гілки lab6.
+
+Основні етапи:
+
+1. Checkout репозиторію.
+2. Налаштування Python.
+3. Генерація тимчасових секретів.
+4. Встановлення та перевірка залежностей.
+5. Ruff linting.
+6. Валідація Docker Compose.
+7. Валідація OpenTelemetry Collector.
+8. Валідація Prometheus.
+9. Валідація Grafana Dashboard JSON.
+10. Збірка Docker-образів.
+11. Запуск повного Observability Stack.
+12. Перевірка Healthcheck API.
+13. Перевірка систем моніторингу.
+14. Перевірка Dashboard Provisioning через Grafana API.
+15. Перевірка міграцій баз даних.
+16. Створення тестового адміністратора.
+17. Запуск 55 інтеграційних тестів.
+18. Збереження JUnit XML.
+19. Виведення логів у разі помилки.
+20. Очищення тимчасового CI-середовища.
+
+Локальні перевірки конфігурацій виконано успішно.
+
+Результат віддаленого workflow перевіряється
+після публікації гілки на GitHub.
+
+## 11. Демонстрація роботи
+
+Після запуску Docker Compose необхідно
+згенерувати телеметрію через інтеграційні тести.
+
+```powershell
+python -m pytest -v
+```
+
+Перевірити:
+
+- наскрізні трасування у Jaeger;
+- два активні scrape targets у Prometheus;
+- технічні Counter та Histogram;
+- бізнес-метрики створення витрат;
+- усі 12 панелей Grafana;
+- кореляцію JSON-логів за Trace ID.
+
+Для демонстрації HTTP-помилок можна виконати
+локальні запити без JWT.
+
+```powershell
+1..10 | ForEach-Object {
+    curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8000/record
+    Start-Sleep -Seconds 1
+}
+```
+
+Очікуваний статус — HTTP 401.
+
+Такі запити не створюють витрат,
+але збільшують HTTP Error Counter.
+
+## 12. Персистентність даних
+
+Іменовані Docker Volumes використовуються
+для PostgreSQL, Prometheus та Grafana.
+
+Jaeger використовує in-memory storage.
+
+Після перезапуску Jaeger історія трасувань
+може бути втрачена.
+
+Зупинка зі збереженням даних:
+
+```powershell
+docker compose down
+```
+
+Параметр -v не використовується для звичайної
+локальної зупинки, оскільки видаляє Docker Volumes.
+
+## 13. Обмеження навчальної реалізації
+
+- OTLP та gRPC використовуються без TLS.
+- Jaeger використовує in-memory storage.
+- JSON-логи доступні через Docker logging.
+- Окреме централізоване сховище логів не налаштовано.
+- Counter є накопичувальними метриками.
+- Перезапуск процесів впливає на значення лічильників.
+- Історичні часові ряди можуть залишатися у Prometheus.
+- Бізнес-метрики не є поточним бухгалтерським балансом.
+- HTTP Error Counter не враховує JSON-RPC помилки,
+  які повертаються з HTTP-статусом 200.
+- P95 є оцінкою на основі меж Histogram.
+- За відсутності спостережень P95 може бути NaN.
+- Частина службових логів не має активного Trace Context.
+- Реалізація орієнтована на локальне навчальне середовище.
+
+Для production необхідно додатково налаштувати TLS,
+контроль доступу, централізоване зберігання логів,
+політики зберігання телеметрії та production-сервери.
+
+## 14. Відповідність критеріям оцінювання
+
+| Критерій | Максимальний бал | Реалізація |
+|---|---:|---|
+| Distributed Tracing: OpenTelemetry та Jaeger | 25 | Реалізовано |
+| OpenTelemetry Metrics та Prometheus | 20 | Реалізовано |
+| Grafana Dashboard Provisioning | 25 | Реалізовано |
+| Структуроване JSON-логування | 20 | Реалізовано |
+| Повнота стеку та документація | 10 | Реалізовано |
+| **Усього** | **100** | |
+
+Таблиця відображає відповідність реалізації критеріям
+завдання, а не фактично виставлену викладачем оцінку.
+
+## Висновок
+
+У ході виконання лабораторної роботи №6 я інтегрувала
+OpenTelemetry в мікросервісний застосунок Expense Tracker.
+
+Реалізувала наскрізне трасування HTTP та gRPC
+із передаванням W3C Trace Context.
+
+Налаштувала автоматичну інструментацію Flask,
+SQLAlchemy та gRPC.
+
+Реалізувала технічні та бізнес-метрики
+з використанням Counter і Histogram.
+
+Налаштувала OpenTelemetry Collector, Jaeger,
+Prometheus та Grafana.
+
+Створила Grafana Dashboard із 12 панелями,
+експортувала його у JSON та забезпечила автоматичне
+завантаження через Provisioning.
+
+Реалізувала структуроване JSON-логування
+з кореляцією Trace ID та Span ID.
+
+Розширила набір інтеграційних тестів до 55,
+усі з яких успішно пройшли локальну перевірку.
+
+Оновила GitHub Actions для автоматизованої
+перевірки повного Observability Stack.
+
+Таким чином, реалізовано комплексну систему
+спостережуваності, яка дозволяє аналізувати
+продуктивність, діагностувати помилки та відстежувати
+виконання розподілених запитів.
