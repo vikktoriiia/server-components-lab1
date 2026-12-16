@@ -1,3 +1,5 @@
+import logging
+import os
 from concurrent import futures
 
 import grpc
@@ -9,12 +11,17 @@ from interceptors import (
     authorization_token,
 )
 from models import User
+from opentelemetry.instrumentation.grpc import GrpcInstrumentorServer
 
 from proto import auth_pb2, auth_pb2_grpc
+
+logger = logging.getLogger(__name__)
 
 
 class AuthService(auth_pb2_grpc.AuthServiceServicer):
     def ValidateToken(self, request, context):
+        logger.info("gRPC ValidateToken started")
+
         user = authenticated_user.get()
         token = authorization_token.get()
 
@@ -30,6 +37,8 @@ class AuthService(auth_pb2_grpc.AuthServiceServicer):
                 "Token does not match authorization metadata",
             )
 
+        logger.info("gRPC ValidateToken completed")
+
         return auth_pb2.ValidateTokenResponse(
             is_valid=True,
             user_id=str(user.id),
@@ -37,6 +46,8 @@ class AuthService(auth_pb2_grpc.AuthServiceServicer):
         )
 
     def GetUser(self, request, context):
+        logger.info("gRPC GetUser started")
+
         caller = authenticated_user.get()
 
         if caller is None:
@@ -69,9 +80,13 @@ class AuthService(auth_pb2_grpc.AuthServiceServicer):
         user = db.session.get(User, user_id)
 
         if user is None:
+            logger.info("gRPC GetUser: user not found")
+
             return auth_pb2.GetUserResponse(
                 exists=False,
             )
+
+        logger.info("gRPC GetUser completed")
 
         return auth_pb2.GetUserResponse(
             exists=True,
@@ -94,6 +109,9 @@ def start_grpc_server(app):
         ),
     }
 
+    if os.getenv("OTEL_ENABLED", "false").lower() == "true":
+        GrpcInstrumentorServer().instrument()
+
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=10),
         interceptors=[
@@ -111,20 +129,16 @@ def start_grpc_server(app):
 
     port = app.config["GRPC_PORT"]
 
-    bound_port = server.add_insecure_port(
-        f"[::]:{port}"
-    )
+    bound_port = server.add_insecure_port(f"[::]:{port}")
 
     if bound_port == 0:
-        raise RuntimeError(
-            f"Could not bind gRPC server to port {port}"
-        )
+        raise RuntimeError(f"Could not bind gRPC server to port {port}")
 
     server.start()
 
-    print(
-        f"User Service gRPC server started on port {port}",
-        flush=True,
+    logger.info(
+        "User Service gRPC server started on port %s",
+        port,
     )
 
     return server
@@ -143,4 +157,3 @@ def serve():
 
 if __name__ == "__main__":
     serve()
-    
