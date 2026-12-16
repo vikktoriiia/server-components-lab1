@@ -1,4 +1,4 @@
-# Virtual environment
+# Virtual environments
 .venv/
 venv/
 
@@ -15,11 +15,12 @@ __pycache__/
 .idea/
 .vscode/
 
-# Test coverage
+# Test reports and coverage
 .coverage
 .coverage.*
 htmlcov/
 coverage.xml
+test-results.xml
 
 # Operating system files
 .DS_Store

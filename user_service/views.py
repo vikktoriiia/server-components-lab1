@@ -1,19 +1,5 @@
 from datetime import datetime, timezone
 
-from expense_client import (
-    ExpenseServiceUnavailable,
-    get_currency,
-)
-from flask import Blueprint, jsonify, request
-from flask_jwt_extended import (
-    create_access_token,
-    current_user,
-    jwt_required,
-)
-from marshmallow import ValidationError
-from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-
 from auth import (
     forbidden,
     hash_password,
@@ -22,7 +8,18 @@ from auth import (
     unauthorized,
     verify_password,
 )
+from expense_client import (
+    ExpenseServiceUnavailable,
+    get_currency,
+)
 from extensions import db
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import (
+    create_access_token,
+    current_user,
+    jwt_required,
+)
+from marshmallow import ValidationError
 from models import User
 from schemas import (
     LoginSchema,
@@ -32,6 +29,8 @@ from schemas import (
     UserRegistrationDTOSchema,
     UserSchema,
 )
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 api = Blueprint("api", __name__)
 

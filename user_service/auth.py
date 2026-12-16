@@ -6,10 +6,9 @@ from argon2.exceptions import (
     VerificationError,
     VerifyMismatchError,
 )
+from extensions import db, jwt
 from flask import jsonify
 from flask_jwt_extended import current_user, jwt_required
-
-from extensions import db, jwt
 from models import User
 
 password_hasher = PasswordHasher(

@@ -1,8 +1,7 @@
-from flask import Flask
-from json_rpc import rpc
-
 from config import Config
 from extensions import db, migrate
+from flask import Flask
+from json_rpc import rpc
 from views import api
 
 

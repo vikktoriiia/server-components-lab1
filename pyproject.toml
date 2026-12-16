@@ -1,14 +1,15 @@
 [tool.ruff]
 target-version = "py312"
 line-length = 88
+extend-exclude = [
+    "proto/auth_pb2.py",
+    "proto/auth_pb2_grpc.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["integration_tests"]
 pythonpath = ["."]
 addopts = "-ra"
-markers = [
-    "freeze_time: freeze time for deterministic tests",
-]

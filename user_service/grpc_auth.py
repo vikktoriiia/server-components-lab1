@@ -1,10 +1,9 @@
 from dataclasses import dataclass
 
+from extensions import db
 from flask_jwt_extended import decode_token
 from flask_jwt_extended.exceptions import JWTExtendedException
 from jwt.exceptions import PyJWTError
-
-from extensions import db
 from models import User
 
 

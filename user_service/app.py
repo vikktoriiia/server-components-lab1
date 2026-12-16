@@ -1,17 +1,16 @@
 import click
+from auth import configure_jwt, hash_password
+from config import Config
 from expense_client import (
     ExpenseServiceUnavailable,
     get_currency,
 )
+from extensions import db, jwt, migrate
 from flask import Flask
 from marshmallow import ValidationError
-from sqlalchemy.exc import IntegrityError
-
-from auth import configure_jwt, hash_password
-from config import Config
-from extensions import db, jwt, migrate
 from models import User
 from schemas import RegisterSchema
+from sqlalchemy.exc import IntegrityError
 from views import api
 
 

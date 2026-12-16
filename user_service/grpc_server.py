@@ -1,15 +1,15 @@
 from concurrent import futures
 
 import grpc
+from app import create_app
+from extensions import db
 from interceptors import (
     RBACServerInterceptor,
     authenticated_user,
     authorization_token,
 )
-
-from app import create_app
-from extensions import db
 from models import User
+
 from proto import auth_pb2, auth_pb2_grpc
 
 

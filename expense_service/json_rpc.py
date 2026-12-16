@@ -1,5 +1,7 @@
 import json
 
+from auth import authenticate_request
+from extensions import db
 from flask import Blueprint, Response, current_app, g, jsonify, request
 from grpc_client import (
     GrpcAuthenticationError,
@@ -8,6 +10,8 @@ from grpc_client import (
     UserServiceUnavailable,
 )
 from marshmallow import ValidationError
+from models import Record
+from schemas import PositiveInteger, RecordSchema
 from services import (
     ServiceError,
     can_access_record,
@@ -15,11 +19,6 @@ from services import (
     get_resource,
 )
 from sqlalchemy.exc import IntegrityError
-
-from auth import authenticate_request
-from extensions import db
-from models import Record
-from schemas import PositiveInteger, RecordSchema
 
 rpc = Blueprint("rpc", __name__)
 

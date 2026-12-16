@@ -1,6 +1,13 @@
 from datetime import datetime, timezone
 from hmac import compare_digest
 
+from auth import (
+    authentication_required,
+    current_user,
+    forbidden,
+    roles_required,
+)
+from extensions import db
 from flask import Blueprint, current_app, g, jsonify, request
 from grpc_client import (
     GrpcAuthenticationError,
@@ -9,25 +16,6 @@ from grpc_client import (
     UserServiceUnavailable,
 )
 from marshmallow import ValidationError
-from services import (
-    ServiceError,
-    can_access_account,
-    can_access_category,
-    can_access_record,
-    create_record,
-    find_currency,
-    get_resource,
-)
-from sqlalchemy import or_, text
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-
-from auth import (
-    authentication_required,
-    current_user,
-    forbidden,
-    roles_required,
-)
-from extensions import db
 from models import Account, Category, Currency, Record
 from schemas import (
     AccountCreateSchema,
@@ -39,6 +27,17 @@ from schemas import (
     RecordFilterSchema,
     RecordSchema,
 )
+from services import (
+    ServiceError,
+    can_access_account,
+    can_access_category,
+    can_access_record,
+    create_record,
+    find_currency,
+    get_resource,
+)
+from sqlalchemy import or_, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 api = Blueprint("api", __name__)
 
