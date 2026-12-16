@@ -1,6 +1,7 @@
 import logging
 import os
 
+from app_metrics import register_http_metrics
 from config import Config
 from extensions import db, migrate
 from flask import Flask, request
@@ -44,6 +45,11 @@ def create_app(test_config=None):
             SQLAlchemyInstrumentor().instrument(engine=db.engine)
 
         GrpcInstrumentorClient().instrument()
+
+        register_http_metrics(
+            app,
+            "expense-service",
+        )
 
         @app.before_request
         def log_request():

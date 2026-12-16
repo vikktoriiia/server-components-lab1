@@ -2,6 +2,7 @@ import logging
 import os
 
 import click
+from app_metrics import register_http_metrics
 from auth import configure_jwt, hash_password
 from config import Config
 from expense_client import (
@@ -60,6 +61,11 @@ def create_app(test_config=None):
             SQLAlchemyInstrumentor().instrument(engine=db.engine)
 
         URLLibInstrumentor().instrument()
+
+        register_http_metrics(
+            app,
+            "user-service",
+        )
 
         @app.before_request
         def log_request():
