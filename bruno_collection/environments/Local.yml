@@ -1,30 +1,62 @@
 name: Local
+
 variables:
   - name: base_url
     value: "http://127.0.0.1:8000"
+
+  - name: expense_service_url
+    value: "http://127.0.0.1:8000"
+
+  - name: user_service_url
+    value: "http://127.0.0.1:8001"
+
+  - name: grpc_url
+    value: "127.0.0.1:50051"
+
   - name: username
-    value: ""
-  - name: password
-    value: ""
-  - name: admin_password
-    value: ""
+    value: "test_user"
+
   - name: auditor_username
-    value: ""
-  - name: auditor_password
-    value: ""
-  - name: access_token
-    value: ""
-  - name: admin_token
-    value: ""
-  - name: auditor_token
-    value: ""
+    value: "test_auditor"
+
   - name: new_username
     value: "bruno_new_user"
+
   - name: new_currency_username
     value: "bruno_currency_user"
-  - name: new_password
-    value: ""
+
   - name: user_id
-    value: "6"
+    value: "2"
+
+  - name: admin_id
+    value: "1"
+
+  - name: auditor_id
+    value: "3"
+
   - name: target_user_id
-    value: "7"
+    value: "1"
+
+  - name: category_id
+    value: "1"
+
+  - name: currency_id
+    value: "1"
+
+  - name: account_id
+    value: "1"
+
+  - name: record_id
+    value: "1"
+
+  - secret: true
+    name: password
+
+  - secret: true
+    name: admin_password
+
+  - secret: true
+    name: auditor_password
+
+  - secret: true
+    name: new_password

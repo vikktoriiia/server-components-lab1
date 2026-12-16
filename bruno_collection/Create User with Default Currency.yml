@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{{base_url}}/user"
+  url: "{{user_service_url}}/user"
   headers:
     - name: Authorization
       value: "Bearer {{admin_token}}"
@@ -16,7 +16,7 @@ http:
         "name": "Bruno Currency User",
         "username": "{{new_currency_username}}",
         "password": "{{new_password}}",
-        "default_currency_id": 1
+        "default_currency_id": {{currency_id}}
       }
   auth: none
 

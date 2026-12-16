@@ -5,13 +5,13 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/record?user_id=2&category_id=2"
+  url: "{{expense_service_url}}/record?user_id={{user_id}}&category_id={{category_id}}"
   params:
     - name: user_id
-      value: "2"
+      value: "{{user_id}}"
       type: query
     - name: category_id
-      value: "2"
+      value: "{{category_id}}"
       type: query
   headers:
     - name: Authorization

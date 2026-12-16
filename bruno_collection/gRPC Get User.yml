@@ -1,0 +1,20 @@
+info:
+  name: gRPC Get User
+  type: grpc
+  seq: 48
+
+grpc:
+  url: "127.0.0.1:50051"
+  method: /auth.AuthService/GetUser
+  methodType: unary
+  protoFilePath: proto/auth.proto
+  metadata:
+    - name: authorization
+      value: "Bearer {{access_token}}"
+  message:
+    - title: message 1
+      message: |-
+        {
+          "user_id": "{{user_id}}"
+        }
+  auth: none

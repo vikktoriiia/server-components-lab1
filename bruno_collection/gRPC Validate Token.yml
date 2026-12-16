@@ -1,0 +1,21 @@
+info:
+  name: gRPC Validate Token
+  type: grpc
+  seq: 47
+
+grpc:
+  url: "127.0.0.1:50051"
+  method: /auth.AuthService/ValidateToken
+  methodType: unary
+  protoFilePath: proto/auth.proto
+  metadata:
+    - name: authorization
+      value: "Bearer {{access_token}}"
+  message:
+    - title: message 1
+      message: |-
+        {
+          "token": "{{access_token}}"
+        }
+  auth: none
+  

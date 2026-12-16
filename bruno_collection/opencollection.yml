@@ -1,8 +1,10 @@
 opencollection: 1.0.0
 
 info:
-  name: Expense Tracker API
+  name: Expense Tracker API - Lab 5
+
 bundled: false
+
 extensions:
   bruno:
     ignore:

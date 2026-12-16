@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/record/1"
+  url: "{{expense_service_url}}/record/{{record_id}}"
   headers:
     - name: Authorization
       value: "Bearer {{auditor_token}}"

@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/category"
+  url: "{{expense_service_url}}/category"
   headers:
     - name: Authorization
       value: "Bearer {{access_token}}"

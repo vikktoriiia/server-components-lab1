@@ -5,11 +5,11 @@ info:
 
 http:
   method: POST
-  url: "{{base_url}}/record"
+  url: "{{expense_service_url}}/record"
   body:
     type: json
     data: |-
-      {"user_id":1,"category_id":1,"amount":"200.00"}
+      {"user_id":{{user_id}},"category_id":{{category_id}},"amount":"200.00"}
   headers:
     - name: Authorization
       value: "Bearer {{access_token}}"

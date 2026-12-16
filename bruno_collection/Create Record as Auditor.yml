@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{{base_url}}/record"
+  url: "{{expense_service_url}}/record"
   headers:
     - name: Authorization
       value: "Bearer {{auditor_token}}"
@@ -13,8 +13,8 @@ http:
     type: json
     data: |-
       {
-        "user_id": 6,
-        "category_id": 1,
+        "user_id": {{user_id}},
+        "category_id": {{category_id}},
         "amount": "100.00"
       }
   auth: none

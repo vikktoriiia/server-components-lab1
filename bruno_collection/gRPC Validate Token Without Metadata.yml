@@ -1,0 +1,14 @@
+info:
+  name: gRPC Validate Token Without Metadata
+  type: grpc
+  seq: 55
+
+grpc:
+  url: "127.0.0.1:50051"
+  method: /auth.AuthService/ValidateToken
+  methodType: unary
+  protoFilePath: proto/auth.proto
+  message:
+    - title: message 1
+      message: "{}"
+  auth: noneЛы

@@ -5,10 +5,10 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/record?category_id=2"
+  url: "{{expense_service_url}}/record?category_id={{category_id}}"
   params:
     - name: category_id
-      value: "2"
+      value: "{{category_id}}"
       type: query
   headers:
     - name: Authorization

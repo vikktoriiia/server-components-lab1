@@ -1,0 +1,20 @@
+info:
+  name: gRPC Get User as Admin
+  type: grpc
+  seq: 54
+
+grpc:
+  url: "127.0.0.1:50051"
+  method: /auth.AuthService/GetUser
+  methodType: unary
+  protoFilePath: proto/auth.proto
+  metadata:
+    - name: authorization
+      value: "Bearer {{admin_token}}"
+  message:
+    - title: message 1
+      message: |-
+        {
+          "user_id": "{{user_id}}"
+        }
+  auth: none

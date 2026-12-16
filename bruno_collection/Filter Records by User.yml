@@ -5,10 +5,10 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/record?user_id=2"
+  url: "{{expense_service_url}}/record?user_id={{user_id}}"
   params:
     - name: user_id
-      value: "2"
+      value: "{{user_id}}"
       type: query
   headers:
     - name: Authorization

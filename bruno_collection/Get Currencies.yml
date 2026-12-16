@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/currency"
+  url: "{{expense_service_url}}/currency"
   headers:
     - name: Authorization
       value: "Bearer {{access_token}}"

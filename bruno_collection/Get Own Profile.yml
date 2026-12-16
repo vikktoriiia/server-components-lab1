@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/user/{{user_id}}"
+  url: "{{user_service_url}}/user/{{user_id}}"
   headers:
     - name: Authorization
       value: "Bearer {{access_token}}"

@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/healthz/ready"
+  url: "{{expense_service_url}}/healthz/ready"
   auth: none
 
 settings:

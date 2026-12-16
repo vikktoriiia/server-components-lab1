@@ -5,13 +5,13 @@ info:
 
 http:
   method: POST
-  url: "{{base_url}}/record"
+  url: "{{expense_service_url}}/record"
   body:
     type: json
     data: |-
       {
-        "user_id": 2,
-        "category_id": 2,
+        "user_id": {{user_id}},
+        "category_id": {{category_id}},
         "amount": "250.50"
       }
   headers:

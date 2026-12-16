@@ -1,0 +1,50 @@
+info:
+  name: JSON-RPC Mixed Batch Request
+  type: http
+  seq: 52
+
+http:
+  method: POST
+  url: "{{expense_service_url}}/rpc"
+  headers:
+    - name: Authorization
+      value: "Bearer {{access_token}}"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "jsonrpc": "2.0",
+          "method": "create_record",
+          "params": {
+            "user_id": {{user_id}},
+            "category_id": {{category_id}},
+            "amount": 75.0
+          },
+          "id": 1
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "create_record",
+          "params": {
+            "user_id": {{user_id}},
+            "category_id": {{category_id}},
+            "amount": -50.0
+          },
+          "id": 2
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "unknown_method",
+          "params": {},
+          "id": 3
+        }
+      ]
+  auth: none
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
