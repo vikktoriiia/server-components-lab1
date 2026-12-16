@@ -3,6 +3,24 @@ from time import perf_counter
 from flask import g, request
 from opentelemetry import metrics
 
+HTTP_DURATION_BUCKETS = (
+    0.001,
+    0.0025,
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.075,
+    0.1,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+)
+
 
 def register_http_metrics(app, service_name):
     meter = metrics.get_meter(service_name)
@@ -17,6 +35,7 @@ def register_http_metrics(app, service_name):
         name="app_http_request_duration",
         description="HTTP request duration",
         unit="s",
+        explicit_bucket_boundaries_advisory=HTTP_DURATION_BUCKETS,
     )
 
     error_counter = meter.create_counter(
